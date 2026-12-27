@@ -469,3 +469,44 @@ test('people who change seats are dragged to their new place, or tapped up', asy
   assert.deepEqual(await seats(), ['Clara', 'Ben', 'Anna', 'Dora']);
   assert.deepEqual(problems, []);
 });
+
+// iOS blurs the top of an installed app unless WebKit finds a bar 4 px below the
+// upper edge. No browser here draws the blur, so this checks what WebKit asks for.
+test('a bar at the upper edge keeps the blur of iOS away and covers nothing', async () => {
+  const { page, tap, addName, turn } = await open();
+  assert.equal(await page.locator('meta[name="apple-mobile-web-app-status-bar-style"]').count(), 0);
+  const look = async (where) => {
+    const { bar, covered } = await page.evaluate(() => {
+      const edge = document.getElementById('edge');
+      edge.style.pointerEvents = 'auto'; // WebKit ignores pointer-events here
+      const hit = document.elementFromPoint(innerWidth / 2, 4);
+      edge.style.pointerEvents = '';
+      const { position, backgroundColor, opacity } = getComputedStyle(hit);
+      const box = hit.getBoundingClientRect();
+      const top = scrollY ? [] : [...document.querySelectorAll('#app :is(button, h1, h2, img, .stone)')];
+      return {
+        bar: [position, backgroundColor === getComputedStyle(document.body).backgroundColor, opacity, box.width === innerWidth, box.height > 10],
+        covered: top.filter((el) => el.getBoundingClientRect().top < box.bottom).map((el) => el.textContent),
+      };
+    });
+    assert.deepEqual(bar, ['fixed', true, '1', true, true], where);
+    assert.deepEqual(covered, [], where);
+  };
+  await look('setup');
+  for (const name of ['Anna', 'Ben', 'Clara', 'Dora', 'Emil', 'Finn']) await addName(name);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => scrollTo(0, 200));
+  await look('setup, scrolled');
+  await tap('Weiter');
+  await page.evaluate(() => scrollTo(0, 0));
+  await look('starter');
+  await tap('Anna');
+  await look('game');
+  await turn(5);
+  await tap('Spiel beenden und Endpunkte zählen');
+  await tap('Ohne Bonus beenden');
+  await look('result');
+  await tap('Neues Spiel');
+  await tap('Alte Spiele');
+  await look('old games');
+});

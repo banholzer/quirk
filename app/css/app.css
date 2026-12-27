@@ -59,6 +59,21 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .tally .new { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 160ms ease-out forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 
+/* Since version 26 iOS blurs the top of an app on the Home Screen. It leaves
+   that out if something fixed, opaque and as wide as the screen lies at the
+   upper edge, more than 10 px high: https://github.com/rexdotsh/ios-pwa-top-blur */
+
+#edge {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(env(safe-area-inset-top) + 12px);
+  background: var(--ground);
+  pointer-events: none;
+}
+
 /* Setup, starter, result, old games */
 
 .page {
@@ -127,7 +142,7 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
   display: flex;
   align-items: center;
   gap: min(.5rem, 2vw);
-  padding: calc(env(safe-area-inset-top) + .625rem) min(1rem, 4vw) .5rem;
+  padding: calc(env(safe-area-inset-top) + .75rem) min(1rem, 4vw) .5rem;
 }
 .bar h1 { flex: 1 0 auto; margin: 0; font-size: min(1.375rem, 5.5vw); line-height: 1.1; }
 .bar .finish {
