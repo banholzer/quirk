@@ -1,0 +1,479 @@
+import {
+  MAX_PLAYERS, MIN_PLAYERS, QWIRKLE, bookTurn, canJoin, createGame, currentPlayer,
+  editPlayer, editTurn, endGame, hasName, join, lastTilePlayer, round, standings,
+  total, turnPoints, undo, winners,
+} from './game.js';
+import { keepAwake } from './awake.js';
+import { ICONS, TILES, shape, stone, tally } from './draw.js';
+import { startOffline, updateWhenIdle } from './offline.js';
+import { playFanfare, playMotif, setPlayThroughMute } from './sound.js';
+import { germanVoices, isDull, speak } from './speech.js';
+import { load, save } from './store.js';
+import { VERSION } from './version.js';
+
+const app = document.getElementById('app');
+const sheet = document.getElementById('sheet');
+const toast = document.getElementById('toast');
+
+const state = load();
+// What is on screen but not worth keeping.
+const view = {
+  screen: state.game ? 'game' : 'setup', // 'setup', 'starter', 'game' or 'history'
+  editing: null,   // { index, rows } while an older turn is corrected
+  drawn: 0,        // tally marks of the current turn that are drawn already
+};
+
+const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
+const names = (players) => players.map((player) => player.name).join(' und ');
+const spoken = (player) => player.say || player.name;
+const colorOf = (player) => `--accent:var(--${TILES[player.tile].color})`;
+
+/* Sound */
+
+const SOUND_MODES = [
+  { id: 'speech', label: 'Ton und Ansage' },
+  { id: 'sound', label: 'Nur Ton' },
+  { id: 'off', label: 'Kein Ton' },
+];
+const soundMode = () => SOUND_MODES.find((mode) => mode.id === state.sound) ?? SOUND_MODES[0];
+
+const TONES = [
+  { id: 'normal', label: 'Normal', pitch: 1, rate: 1 },
+  { id: 'bright', label: 'Heller', pitch: 1.2, rate: 1 },
+  { id: 'lively', label: 'Munter', pitch: 1.3, rate: 1.12 },
+];
+const tone = () => TONES.find((item) => item.id === state.tone) ?? TONES[0];
+const chosenVoice = () => {
+  const voices = germanVoices();
+  return voices.find((voice) => voice.voiceURI === state.voice) ?? voices[0];
+};
+const speakNow = (text) => speak(text, { voice: chosenVoice(), pitch: tone().pitch, rate: tone().rate });
+
+let speechTimer;
+function announce(play, text) {
+  clearTimeout(speechTimer);
+  if (state.sound === 'off') return;
+  const length = play();
+  if (state.sound === 'speech') speechTimer = setTimeout(() => speakNow(text), length);
+}
+const announceNext = () => {
+  const player = currentPlayer(state.game);
+  announce(() => playMotif(player.tile), `${spoken(player)} ist dran`);
+};
+
+/* Screens */
+
+function setupScreen() {
+  const open = state.people.filter((person) => !hasName(state.seats, person.name));
+  const full = state.seats.length >= MAX_PLAYERS;
+  return `
+    <main class="page">
+      <header class="brand"><img src="icons/icon.svg" alt=""><h1>Quirk</h1></header>
+      <h2>Wer spielt mit?</h2>
+      <p class="muted">Der Reihe nach, im Uhrzeigersinn.</p>
+      <ol class="seats">${state.seats.map((person, i) => `
+        <li>${stone(i)}<span class="name">${escape(person.name)}</span>
+          <button class="round" data-do="unseat" data-index="${i}" aria-label="${escape(person.name)} entfernen">×</button></li>`).join('')}
+      </ol>
+      ${full ? '<p class="muted">Mehr als sechs geht nicht.</p>' : nameForm('seat')}
+      ${!full && open.length ? `<div class="pills">${open.map((person) => `<button class="pill" data-do="seat-known" data-name="${escape(person.name)}">${escape(person.name)}</button>`).join('')}</div>` : ''}
+      <button class="pill primary wide" data-do="to-starter" ${state.seats.length < MIN_PLAYERS ? 'disabled' : ''}>Weiter</button>
+      <footer>
+        ${state.history.length ? '<button class="link" data-do="to-history">Alte Spiele</button> · ' : ''}<a href="https://www.patrick-banholzer.de/impressum/">Impressum</a> · <a href="https://github.com/banholzer/quirk">Quelltext</a>
+        <p class="muted">Punktezähler für Qwirkle, inoffiziell. Alle Daten bleiben auf diesem Gerät. Version ${VERSION}.</p>
+      </footer>
+    </main>`;
+}
+
+const nameForm = (kind) => `
+  <form class="name-form" data-form="${kind}">
+    <input name="name" aria-label="Name" placeholder="Name" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+    <button class="pill">Dazu</button>
+  </form>`;
+
+const starterScreen = () => `
+  <main class="page">
+    <h2 class="big">Wer fängt an?</h2>
+    <p class="muted">Wer die meisten passenden Steine auf der Hand hat. Bei Gleichstand der Jüngste.</p>
+    <div class="starters">${state.seats.map((person, i) => `
+      <button class="pill starter" style="--accent:var(--${TILES[i].color})" data-do="start" data-index="${i}">${stone(i)}${escape(person.name)}</button>`).join('')}
+    </div>
+    <button class="link" data-do="to-setup">Zurück zu den Namen</button>
+  </main>`;
+
+function gameScreen() {
+  const { game } = state;
+  const active = view.editing ? null : currentPlayer(game);
+  // Larger marks as long as everybody still fits on the screen.
+  const roomy = game.players.length <= 4 && sum(game.turns.map(turnPoints)) <= 240;
+  return `
+    <header class="bar">
+      <h1>Runde ${round(game)}</h1>
+      <button class="round" data-do="ask-sound" aria-label="Ton: ${soundMode().label}">${ICONS[soundMode().id]}</button>
+      <button class="round" data-do="undo" aria-label="Zurück" ${game.turns.length || state.rows.length ? '' : 'disabled'}>${ICONS.undo}</button>
+      <button class="pill small" data-do="ask-end">Ende</button>
+    </header>
+    <main class="players ${roomy ? 'roomy' : ''}">
+      ${game.players.map((player) => playerRow(player, player === active)).join('')}
+      ${canJoin(game) ? '<button class="pill join" data-do="ask-join">+ Mitspieler</button>' : ''}
+    </main>
+    ${entryPanel()}`;
+}
+
+function playerRow(player, active) {
+  const points = total(state.game, player.tile);
+  return `
+    <button class="player ${active ? 'active' : ''}" style="${colorOf(player)}" data-do="show-player" data-tile="${player.tile}"
+      aria-label="${escape(player.name)}, ${points} Punkte${active ? ', ist dran' : ''}">
+      ${stone(player.tile)}
+      <span class="who"><span class="name">${escape(player.name)}</span>${tally(points)}</span>
+      <span class="total">${points}</span>
+    </button>`;
+}
+
+const ROWS = [1, 2, 3, 4, 5];
+
+function formula(rows) {
+  const ones = rows.filter((row) => row === 1).length;
+  const parts = rows.filter((row) => row !== 1);
+  if (ones) parts.push(ones);
+  return parts.length > 1 ? parts.join(' + ') : '';
+}
+
+function entryPanel() {
+  const { editing } = view;
+  const rows = editing?.rows ?? state.rows;
+  const player = editing
+    ? state.game.players.find((p) => p.tile === state.game.turns[editing.index].tile)
+    : currentPlayer(state.game);
+  const points = sum(rows);
+  const marks = tally(points, view.drawn);
+  view.drawn = points;
+  return `
+    <section class="panel" style="${colorOf(player)}" aria-label="Punkte eingeben">
+      <h2>${editing ? `${escape(player.name)}: Zug ändern` : `${escape(player.name)} ist dran`}</h2>
+      <div class="entry">
+        ${points ? marks : '<span class="hint">Jede Reihe antippen</span>'}
+        <span class="formula">${formula(rows)}</span>
+        <output>${points}</output>
+      </div>
+      <div class="keys">
+        ${ROWS.map((n) => `<button class="pill key" data-do="row" data-points="${n}">${n === 1 ? '+1' : n}</button>`).join('')}
+        <button class="pill key qwirkle" data-do="row" data-points="${QWIRKLE}"><span class="six">${TILES.map((_, i) => shape(i)).join('')}</span>Qwirkle ${QWIRKLE}</button>
+        ${editing
+          ? `<button class="pill key half" data-do="${rows.length ? 'edit-back' : 'edit-cancel'}">${rows.length ? 'Reihe weg' : 'Abbrechen'}</button><button class="pill done" data-do="edit-save">Ändern</button>`
+          : `<button class="pill key half" data-do="book" ${rows.length ? 'disabled' : ''}>0 Punkte</button><button class="pill done" data-do="book" ${rows.length ? '' : 'disabled'}>Fertig</button>`}
+      </div>
+    </section>`;
+}
+
+const ranking = (game) => standings(game).map(({ player, total: points, rank }) => `
+  <li class="player" style="${colorOf(player)}">
+    ${stone(player.tile)}
+    <span class="who"><span class="name">${rank}. ${escape(player.name)}</span>${tally(points)}</span>
+    <span class="total">${points}</span>
+  </li>`).join('');
+
+const winText = (game) => `${names(winners(game))} ${winners(game).length > 1 ? 'gewinnen' : 'gewinnt'}`;
+
+const resultScreen = () => `
+  <main class="page result">
+    ${confetti()}
+    <h2 class="big">${escape(winText(state.game))}!</h2>
+    <ol class="ranking">${ranking(state.game)}</ol>
+    <button class="pill primary wide" data-do="rematch">Revanche</button>
+    <div class="pills">
+      <button class="pill" data-do="new-game">Neues Spiel</button>
+      <button class="pill" data-do="undo">Zurück ins Spiel</button>
+    </div>
+  </main>`;
+
+const confetti = () => `<div class="confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) =>
+  `<span style="left:${(i * 37) % 100}%;animation-delay:${(i * 73) % 900}ms;animation-duration:${1800 + ((i * 191) % 1400)}ms">${shape(i % TILES.length)}</span>`).join('')}</div>`;
+
+const historyScreen = () => `
+  <main class="page">
+    <h2 class="big">Alte Spiele</h2>
+    ${state.history.map((game, i) => `
+      <article class="past">
+        <h3>${new Date(game.end.at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+        <ol class="ranking">${ranking(game)}</ol>
+        <button class="link" data-do="forget" data-index="${i}">Löschen</button>
+      </article>`).join('') || '<p class="muted">Noch keine.</p>'}
+    <button class="pill wide" data-do="to-setup">Zurück</button>
+  </main>`;
+
+const isIdle = () => !state.game && !state.seats.length && !app.querySelector('input')?.value;
+
+function render() {
+  save(state);
+  const { screen } = view;
+  keepAwake(screen === 'game' && !state.game.end);
+  updateWhenIdle();
+  const content = screen === 'game'
+    ? (state.game.end ? resultScreen() : gameScreen())
+    : { setup: setupScreen, starter: starterScreen, history: historyScreen }[screen]();
+  const scroll = app.querySelector('.players')?.scrollTop ?? 0;
+  app.className = screen === 'game' && !state.game.end ? 'playing' : '';
+  app.innerHTML = content;
+  const list = app.querySelector('.players');
+  if (list) {
+    list.scrollTop = scroll;
+    list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+/* Sheets */
+
+function openSheet(html) {
+  sheet.innerHTML = `${html}<button class="link" data-do="close">Schließen</button>`;
+  // Focus the sheet, not its first field, or phones open the keyboard at once.
+  sheet.tabIndex = -1;
+  if (!sheet.open) sheet.showModal();
+  sheet.focus();
+}
+
+function endSheet() {
+  const player = lastTilePlayer(state.game, state.rows);
+  openSheet(`
+    <h2>Spiel zu Ende?</h2>
+    ${player ? `
+      <p>Wer den letzten Stein legt, bekommt 6 Punkte dazu.</p>
+      <button class="pill primary wide" style="${colorOf(player)}" data-do="end" data-bonus="1">${escape(player.name)} hat den letzten Stein gelegt</button>
+      <button class="pill wide" data-do="end">Ohne Bonus beenden</button>` : '<p>Es sind noch keine Punkte notiert.</p>'}
+    <button class="pill wide" data-do="discard">Spiel verwerfen</button>`);
+}
+
+function soundSheet() {
+  openSheet(`
+    <h2>Ton</h2>
+    ${SOUND_MODES.map((mode) => `<button class="pill wide" data-do="sound" data-mode="${mode.id}" aria-pressed="${mode === soundMode()}">${mode.label}</button>`).join('')}
+    <p class="muted">Nichts zu hören? Schalte die Stummschaltung aus und dreh die Medienlautstärke hoch. Die Ansage unterbricht auf dem iPhone Musik aus anderen Apps, der Ton allein nicht.</p>
+    ${state.sound === 'speech' ? voiceOptions() : ''}`);
+}
+
+function voiceOptions() {
+  const voices = germanVoices();
+  const option = (action, id, label, on) =>
+    `<button class="pill" data-do="${action}" data-id="${escape(id)}" aria-pressed="${on}">${escape(label)}</button>`;
+  return `
+    <h3>Klang der Ansage</h3>
+    <div class="pills">${TONES.map((item) => option('tone', item.id, item.label, item === tone())).join('')}</div>
+    ${voices.length > 1 ? `<h3>Stimme</h3>
+      <div class="pills">${voices.map((voice) => option('voice', voice.voiceURI, `${voice.name}${isDull(voice) ? ' (einfach)' : ''}`, voice === chosenVoice())).join('')}</div>` : ''}`;
+}
+
+function tryVoice(changes) {
+  Object.assign(state, changes);
+  save(state);
+  const { scrollTop } = sheet;
+  soundSheet();
+  sheet.scrollTop = scrollTop;
+  clearTimeout(speechTimer);
+  speakNow(`${spoken(currentPlayer(state.game))} ist dran`);
+}
+
+function joinSheet() {
+  const open = state.people.filter((person) => !hasName(state.game.players, person.name));
+  openSheet(`
+    <h2>Wer kommt dazu?</h2>
+    ${nameForm('join')}
+    <div class="pills">${open.map((person) => `<button class="pill" data-do="join-known" data-name="${escape(person.name)}">${escape(person.name)}</button>`).join('')}</div>`);
+  sheet.querySelector('input').focus();
+}
+
+function playerSheet(tile) {
+  const { game } = state;
+  const player = game.players.find((p) => p.tile === tile);
+  const turns = game.turns.map((turn, index) => ({ turn, index })).filter(({ turn }) => turn.tile === tile);
+  openSheet(`
+    <h2 class="with-stone">${stone(tile)}${escape(player.name)}</h2>
+    <form class="fields" data-form="player" data-tile="${tile}">
+      <label>Name <input name="name" value="${escape(player.name)}" maxlength="20" autocomplete="off"></label>
+      <label>Ansage, falls der Name falsch klingt <input name="say" value="${escape(player.say ?? '')}" placeholder="${escape(player.name)}" maxlength="30" autocomplete="off"></label>
+      <div class="pills"><button class="pill primary" style="${colorOf(player)}">Speichern</button>
+        <button class="pill" type="button" data-do="listen">Anhören</button></div>
+    </form>
+    <h3>Züge</h3>
+    ${turns.length ? `<p class="muted">Zum Ändern antippen.</p>
+      <div class="pills">${turns.map(({ turn, index }, i) => `<button class="pill" data-do="edit" data-index="${index}" aria-label="Runde ${i + 1}: ${turnPoints(turn)} Punkte"><span class="muted">${i + 1}.</span>&nbsp;${turnPoints(turn)}</button>`).join('')}</div>` : '<p class="muted">Noch keine.</p>'}`);
+}
+
+/* Actions */
+
+let toastTimer;
+function say(text) {
+  clearTimeout(toastTimer);
+  toast.textContent = text;
+  toast.classList.add('on');
+  toastTimer = setTimeout(() => toast.classList.remove('on'), 1800);
+}
+
+function remember(person) {
+  state.people = [person, ...state.people.filter((p) => !hasName([p], person.name))].slice(0, 12);
+}
+
+function addSeat(person) {
+  if (!person.name) return;
+  if (hasName(state.seats, person.name)) { say(`${person.name} ist schon dabei`); return; }
+  state.seats.push(person);
+  render();
+}
+
+function addPlayer(person) {
+  if (!person.name) return;
+  if (hasName(state.game.players, person.name)) { say(`${person.name} spielt schon mit`); return; }
+  const before = currentPlayer(state.game).tile;
+  state.game = join(state.game, person);
+  remember(person);
+  sheet.close();
+  render();
+  if (currentPlayer(state.game).tile !== before) announceNext();
+}
+
+function newPerson(form) {
+  const name = form.elements.name.value.trim();
+  return state.people.find((person) => hasName([person], name)) ?? { name };
+}
+
+// Moves a finished game to the list of old games.
+function shelve() {
+  if (state.game?.end) state.history = [state.game, ...state.history].slice(0, 50);
+  state.game = null;
+  state.rows = [];
+}
+
+const actions = {
+  unseat: ({ index }) => { state.seats.splice(index, 1); render(); },
+  'seat-known': ({ name }) => addSeat(state.people.find((person) => person.name === name)),
+  'join-known': ({ name }) => addPlayer(state.people.find((person) => person.name === name)),
+  'to-setup': () => { view.screen = 'setup'; render(); },
+  'to-starter': () => { view.screen = 'starter'; render(); },
+  'to-history': () => { view.screen = 'history'; render(); },
+  start: ({ index }) => {
+    state.game = createGame(state.seats, Number(index));
+    state.rows = [];
+    [...state.seats].reverse().forEach(remember);
+    Object.assign(view, { screen: 'game', editing: null, drawn: 0 });
+    render();
+    const first = currentPlayer(state.game);
+    announce(() => playMotif(first.tile), `${spoken(first)} fängt an`);
+  },
+
+  row: ({ points }) => {
+    const n = Number(points);
+    if (view.editing) view.editing.rows = [...view.editing.rows, n];
+    else state.rows = [...state.rows, n];
+    render();
+    if (n === QWIRKLE && state.sound !== 'off') playFanfare();
+    if (n === QWIRKLE) navigator.vibrate?.(40);
+  },
+  book: () => {
+    state.game = bookTurn(state.game, state.rows);
+    state.rows = [];
+    view.drawn = 0;
+    render();
+    announceNext();
+  },
+  undo: () => {
+    if (view.editing) { actions['edit-cancel'](); return; }
+    Object.assign(state, undo(state.game, state.rows));
+    view.drawn = sum(state.rows);
+    render();
+  },
+
+  'show-player': ({ tile }) => playerSheet(Number(tile)),
+  edit: ({ index }) => {
+    view.editing = { index: Number(index), rows: [] };
+    view.drawn = 0;
+    sheet.close();
+    render();
+  },
+  'edit-back': () => {
+    view.editing.rows = view.editing.rows.slice(0, -1);
+    view.drawn = sum(view.editing.rows);
+    render();
+  },
+  'edit-cancel': () => { view.editing = null; view.drawn = sum(state.rows); render(); },
+  'edit-save': () => {
+    state.game = editTurn(state.game, view.editing.index, view.editing.rows);
+    actions['edit-cancel']();
+  },
+  listen: (_, button) => {
+    const { name, say: pronounced } = button.form.elements;
+    speakNow(`${pronounced.value.trim() || name.value.trim()} ist dran`);
+  },
+
+  'ask-sound': soundSheet,
+  sound: ({ mode }) => {
+    state.sound = mode;
+    render();
+    soundSheet();
+    announceNext();
+  },
+  tone: ({ id }) => tryVoice({ tone: id }),
+  voice: ({ id }) => tryVoice({ voice: id }),
+  'ask-join': joinSheet,
+  'ask-end': endSheet,
+  end: ({ bonus }) => {
+    state.game = endGame(state.game, state.rows, { bonus: Boolean(bonus) });
+    state.rows = [];
+    Object.assign(view, { editing: null, drawn: 0 });
+    sheet.close();
+    render();
+    scrollTo(0, 0);
+    announce(playFanfare, winText({ ...state.game, players: state.game.players.map((p) => ({ ...p, name: spoken(p) })) }));
+  },
+  discard: (_, button) => {
+    if (!button.dataset.sure) {
+      button.dataset.sure = '1';
+      button.textContent = 'Wirklich verwerfen? Alle Punkte sind weg';
+      return;
+    }
+    sheet.close();
+    shelve();
+    actions['to-setup']();
+  },
+  rematch: () => {
+    state.seats = [...state.game.players].sort((a, b) => a.tile - b.tile).map(({ name, say: pronounced }) => ({ name, say: pronounced }));
+    shelve();
+    actions['to-starter']();
+  },
+  'new-game': () => { state.seats = []; shelve(); actions['to-setup'](); },
+  forget: ({ index }) => { state.history.splice(index, 1); render(); },
+  close: () => sheet.close(),
+};
+
+document.addEventListener('click', (event) => {
+  if (event.target === sheet) { sheet.close(); return; }
+  const button = event.target.closest('[data-do]');
+  if (button) actions[button.dataset.do](button.dataset, button);
+});
+
+document.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.dataset.form === 'seat') {
+    addSeat(newPerson(form));
+    const input = app.querySelector('.name-form input');
+    if (input) { input.value = ''; input.focus(); }
+  } else if (form.dataset.form === 'join') {
+    addPlayer(newPerson(form));
+  } else {
+    const tile = Number(form.dataset.tile);
+    const name = form.elements.name.value.trim();
+    const others = state.game.players.filter((player) => player.tile !== tile);
+    if (!name || hasName(others, name)) { say(name ? `${name} spielt schon mit` : 'Der Name fehlt'); return; }
+    const person = { name, say: form.elements.say.value.trim() };
+    state.game = editPlayer(state.game, tile, person);
+    remember(person);
+    sheet.close();
+    render();
+  }
+});
+
+setPlayThroughMute(false);
+view.drawn = sum(state.rows);
+render();
+startOffline(isIdle);

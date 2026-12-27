@@ -133,7 +133,7 @@ function reportText() {
     `Gerät: ${navigator.userAgent}`,
     `Stummschaltung übergehen: ${canPlayThroughMute() ? 'möglich' : 'nicht möglich'}`,
     `Stimme: ${selectedVoice()?.name ?? 'Standard'}`,
-    `Deutsche Stimmen: ${germanVoices().map((voice) => voice.name).join(', ') || 'keine'}`,
+    `Deutsche Stimmen: ${germanVoices().map((voice) => `${voice.name} [${voice.voiceURI}]`).join(', ') || 'keine'}`,
   ];
   for (const { id, label } of RUNS) {
     lines.push(`Durchgang ${label}`);

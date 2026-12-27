@@ -55,3 +55,12 @@ export function playMotif(player = 0) {
   MOTIFS[player % MOTIFS.length].forEach((freq, i) => note(ac, freq, start + i * 0.13));
   return 560;
 }
+
+// A rising run for a completed row of six and for the end of the game.
+export function playFanfare() {
+  const ac = context();
+  const start = ac.currentTime + 0.03;
+  [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5].forEach((freq, i) => note(ac, freq, start + i * 0.075, 0.6, 0.4));
+  note(ac, 783.99, start + 0.45, 0.9, 0.3);
+  return 1000;
+}

@@ -6,15 +6,17 @@
   <title>Quirk</title>
   <meta name="description" content="Punktezähler für Qwirkle, inoffiziell">
   <meta name="theme-color" content="#0e0f12">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <main>
-    <h1>Quirk</h1>
-    <p>Punktezähler für Qwirkle, inoffiziell. Die App entsteht gerade.</p>
-    <p><a class="pill primary" href="klangprobe/">Zur Klangprobe</a></p>
-    <p class="muted"><a href="https://github.com/banholzer/quirk">Quelltext</a> · <a href="https://www.patrick-banholzer.de/impressum/">Impressum</a></p>
-  </main>
+  <div id="app"></div>
+  <dialog id="sheet"></dialog>
+  <p id="toast" role="status"></p>
+  <noscript>Quirk braucht JavaScript.</noscript>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

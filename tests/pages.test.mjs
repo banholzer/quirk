@@ -7,13 +7,6 @@ let browser;
 before(async () => { server = await serve(); browser = await launch(); });
 after(async () => { await browser?.close(); server?.close(); });
 
-test('the start page links to the sound check', async () => {
-  const { page, problems } = await openPage(browser, `${server.url}/`);
-  await page.getByRole('link', { name: 'Zur Klangprobe' }).click();
-  await page.getByRole('heading', { name: 'Klangprobe' }).waitFor();
-  assert.deepEqual(problems, []);
-});
-
 test('the sound check plays, keeps the answers and reports them', async () => {
   const { page, problems } = await openPage(browser, `${server.url}/klangprobe/`);
   const report = () => page.locator('#report').textContent();

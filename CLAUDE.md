@@ -24,3 +24,14 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
     npm ci
     npm test                             # unit and browser tests, system Chrome
     python3 -m http.server -d app 8080   # local preview
+
+## Learned the hard way
+
+- **Voices on iOS:** Safari offers only the preinstalled voices, some twice under
+  one name. The "super-compact" one sounds dull; only `voiceURI` tells.
+- **Updates:** the page switches to a new version only while no game is running
+  (`js/offline.js`). While Playwright is attached, Chrome never lets the new
+  service worker take over, so the test checks what the page asks for. In an
+  ordinary Chrome the switch takes about a second.
+- **A new file in `app/` must be listed in `sw.js`.** A test checks that.
+- **Close test servers with `t.after`,** or a failing test keeps Node running.

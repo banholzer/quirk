@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import { launch, openPage, serve } from './helpers.mjs';
+
+let server;
+let browser;
+before(async () => { server = await serve(); browser = await launch(); });
+after(async () => { await browser?.close(); server?.close(); });
+
+// Opens the app with a stubbed voice and helpers that act like a player.
+async function open(...names) {
+  const { page, problems } = await openPage(browser, `${server.url}/`);
+  const stub = () => {
+    window.spoken = [];
+    speechSynthesis.speak = (utterance) => window.spoken.push(utterance.text);
+  };
+  await page.addInitScript(stub);
+  await page.reload();
+  const tap = (name) => page.getByRole('button', { name, exact: true }).click();
+  const addName = async (name) => { await page.getByLabel('Name').fill(name); await tap('Dazu'); };
+  const rows = async (...points) => { for (const n of points) await page.locator(`[data-points="${n}"]`).click(); };
+  const turn = async (...points) => { await rows(...points); await tap(points.length ? 'Fertig' : '0 Punkte'); };
+  const heading = () => page.locator('.panel h2').textContent();
+  const totals = () => page.locator('.player').evaluateAll((els) =>
+    els.map((el) => `${el.querySelector('.name').textContent} ${el.querySelector('.total').textContent}`));
+  for (const name of names) await addName(name);
+  if (names.length) { await tap('Weiter'); await tap(names[0]); }
+  return { page, problems, tap, addName, rows, turn, heading, totals };
+}
+
+test('a whole game: starter, points, last tile, result, rematch', async () => {
+  const { page, problems, tap, addName, rows, turn, heading, totals } = await open();
+  assert.equal(await page.getByRole('button', { name: 'Weiter' }).isDisabled(), true);
+  for (const name of ['Anna', 'Ben']) await addName(name);
+  await tap('Weiter');
+  await tap('Ben');
+  assert.equal(await heading(), 'Ben ist dran');
+  await turn(4, 12);
+  await turn();
+  assert.deepEqual(await totals(), ['Ben 16', 'Anna 0']);
+  assert.equal(await page.locator('.player').first().locator('.tally path').count(), 16);
+
+  await rows(3);
+  await tap('Ende');
+  await tap('Ben hat den letzten Stein gelegt');
+  await page.getByRole('heading', { name: 'Ben gewinnt!' }).waitFor();
+  assert.deepEqual(await totals(), ['1. Ben 25', '2. Anna 0']);
+
+  await tap('Revanche');
+  await tap('Anna');
+  assert.deepEqual(await totals(), ['Anna 0', 'Ben 0']);
+  assert.deepEqual(problems, []);
+});
+
+test('a late player joins during round 1, not in round 2', async () => {
+  const { page, tap, addName, turn, heading } = await open('Anna', 'Ben');
+  await turn(2);
+  await turn(3);
+  await tap('+ Mitspieler');
+  await addName('Dora');
+  assert.equal(await heading(), 'Dora ist dran');
+  await turn(4);
+  assert.equal(await heading(), 'Anna ist dran');
+  await turn(2);
+  assert.equal(await page.getByRole('button', { name: '+ Mitspieler' }).count(), 0);
+});
+
+test('the next player is called by name, as the sound setting says', async () => {
+  const { page, tap, turn } = await open('Anna', 'Ben');
+  const spoken = () => page.evaluate(() => window.spoken);
+  await page.waitForFunction(() => window.spoken.length === 1);
+  await turn(2);
+  await page.waitForFunction(() => window.spoken.length === 2);
+  assert.deepEqual(await spoken(), ['Anna fängt an', 'Ben ist dran']);
+
+  await tap('Ton: Ton und Ansage');
+  await tap('Nur Ton');
+  await tap('Schließen');
+  await turn(2);
+  await page.waitForTimeout(800);
+  assert.equal((await spoken()).length, 2);
+});
+
+test('voice and tone can be compared, and the choice is kept', async () => {
+  const { page, tap, turn } = await open('Anna', 'Ben');
+  await page.addInitScript(() => {
+    window.said = [];
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    const anna = (kind) => ({ name: 'Anna', lang: 'de-DE', localService: true, voiceURI: `com.apple.voice.${kind}.de-DE.Anna` });
+    const voices = [anna('super-compact'), anna('compact')];
+    speechSynthesis.getVoices = () => voices;
+    speechSynthesis.speak = (u) => window.said.push(`${u.voice.voiceURI.split('.')[3]} ${u.pitch}`);
+  });
+  await page.reload();
+  await tap('Ton: Ton und Ansage');
+  await tap('Heller');
+  await tap('Anna (einfach)');
+  assert.deepEqual(await page.evaluate(() => window.said), ['compact 1.2', 'super-compact 1.2']);
+  await page.reload();
+  await turn(2);
+  await page.waitForFunction(() => window.said.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.said), ['super-compact 1.2']);
+});
+
+test('undo, correcting an older turn and a different pronunciation', async () => {
+  const { page, tap, rows, turn, heading, totals } = await open('Anna', 'Ben');
+  await turn(2, 3);
+  await turn(4);
+  await tap('Zurück');
+  assert.equal(await heading(), 'Ben ist dran');
+  assert.equal(await page.locator('.panel output').textContent(), '4');
+  await tap('Fertig');
+
+  await page.locator('.player').first().click();
+  await page.getByLabel(/^Ansage/).fill('Änna');
+  await tap('Speichern');
+  await page.locator('.player').first().click();
+  await tap('Runde 1: 5 Punkte');
+  assert.equal(await heading(), 'Anna: Zug ändern');
+  await rows(12);
+  await tap('Ändern');
+  assert.deepEqual(await totals(), ['Anna 12', 'Ben 4']);
+  assert.equal(await heading(), 'Anna ist dran');
+
+  await turn(2);
+  await page.evaluate(() => { window.spoken = []; });
+  await turn(2);
+  await page.waitForFunction(() => window.spoken.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.spoken), ['Änna ist dran']);
+});
+
+test('closing the app in the middle of a turn loses nothing', async () => {
+  const { page, rows, turn, heading, totals } = await open('Anna', 'Ben');
+  await turn(5);
+  await rows(3, 2);
+  await page.reload();
+  assert.equal(await heading(), 'Ben ist dran');
+  assert.equal(await page.locator('.panel output').textContent(), '5');
+  assert.deepEqual(await totals(), ['Anna 5', 'Ben 0']);
+});
+
+test('finished games are listed and can be deleted', async () => {
+  const { page, tap, turn } = await open('Anna', 'Ben');
+  await turn(5);
+  await tap('Ende');
+  await tap('Ohne Bonus beenden');
+  await tap('Neues Spiel');
+  await tap('Alte Spiele');
+  assert.equal(await page.locator('.past').count(), 1);
+  await tap('Löschen');
+  assert.equal(await page.locator('.past').count(), 0);
+});
+
+test('a game is discarded only after a second tap', async () => {
+  const { page, tap, turn } = await open('Anna', 'Ben');
+  await turn(5);
+  await tap('Ende');
+  await tap('Spiel verwerfen');
+  assert.equal(await page.locator('.panel').count(), 1);
+  await page.getByRole('button', { name: /^Wirklich verwerfen/ }).click();
+  await page.getByRole('heading', { name: 'Wer spielt mit?' }).waitFor();
+});
+
+test('a name with HTML in it is shown as text', async () => {
+  const { page, totals } = await open('<b>Anna</b>', 'Ben');
+  assert.equal((await totals())[0], '<b>Anna</b> 0');
+  assert.equal(await page.locator('.players b').count(), 0);
+});
+
+test('six players with many points fit a small phone', async () => {
+  const { page, turn } = await open('Maximiliane Sophie', 'Ben', 'Clara', 'Dora', 'Emil', 'Finn');
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (let i = 0; i < 6; i++) await turn(12, 12, 12);
+  const box = await page.locator('.panel').boundingBox();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  assert.ok(box.y + box.height <= 568.5, `panel ends at ${box.y + box.height}`);
+  assert.ok(box.y > 160, `only ${box.y} px left for the players`);
+});

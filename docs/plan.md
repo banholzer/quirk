@@ -36,7 +36,7 @@ stimmen überein.
 
 ### Spielen
 
-    Runde 3            Ton  Zurück  ...
+    Runde 3          Ton  Zurück  Ende
     -----------------------------------
     ● Anna    ||||/ ||||/ ||||/ ||   17
     ◆ Ben     ||||/ ||||/ |||        13
@@ -104,15 +104,24 @@ stimmen überein.
   Aussprache.
 - Töne entstehen per Web Audio im Code, also ohne Sounddateien und deren
   Lizenzen: ein eigenes Motiv pro Spieler, Fanfare für Qwirkle und Spielende.
-- Ton und Sprache sind getrennt abschaltbar.
 
-**Größtes Risiko ist das iPhone:**
+**Klangprobe auf dem iPhone (2026-12-27, Safari 27.2, vom Home-Bildschirm noch
+offen):**
 
-- Safari spricht nur nach einem Tipp. „Fertig“ ist so ein Tipp, das passt.
-- Der Stummschalter schaltet Web-Töne ab. Das lässt sich übergehen
-  (`navigator.audioSession`), könnte aber laufende Musik anhalten.
-- Ob Sprache auf dem Home-Bildschirm und bei Stummschaltung läuft, ist nicht
-  verlässlich dokumentiert. Darum steht die Klangprobe ganz am Anfang.
+- Ohne Stummschaltung klappt alles: Ton, Ansage und Ansage kurz nach dem Ton.
+- Der Ton lässt Musik aus anderen Apps weiterlaufen, die Ansage stoppt sie. Eine
+  Webseite kann das nicht steuern. WebKit hat es am 2026-11-07 geändert (Bug
+  218815). Welche iOS-Version das enthält, ist offen.
+- Mit Stummschaltung ist der Ton nur mit Übergehen zu hören. Zur Ansage
+  widersprechen sich die Beobachtungen, darauf ist also kein Verlass.
+
+**Android (2026-12-27, Emulator mit Android 14 und Chrome 113):** Ansage,
+Offline-Kopie und Installation funktionieren. Ob die Ansage dort Musik
+unterbricht, ist noch nicht auf einem echten Gerät geprüft.
+
+**Entscheidung:** Die App beachtet die Stummschaltung und übergeht sie nicht. Es
+gibt einen Schalter mit „Ton und Ansage“, „Nur Ton“ und „Kein Ton“, dazu den
+Hinweis auf Stummschaltung und Musik.
 
 ## Technik
 
@@ -147,6 +156,8 @@ stimmen überein.
 
 ## Entschieden
 
+- **Ansage:** nur die eingebaute Stimme, mit wählbarem Klang. Namen selbst
+  einzusprechen ist nicht gewünscht.
 - **Name:** „Quirk“, unter `quirk.patrick-banholzer.de`. „Qwirkle“ ist eine
   Marke und steht nur im Zusatz „Punktezähler für Qwirkle, inoffiziell“. Kein
   Logo, keine Fotos der Anleitung.

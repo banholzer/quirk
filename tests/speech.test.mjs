@@ -23,3 +23,15 @@ test('a voice on the device beats one that needs the network', () => {
 test('Android writes the language with an underscore', () => {
   assert.deepEqual(names([voice('Deutsch Deutschland', 'de_DE')]), ['Deutsch Deutschland']);
 });
+
+test('of two voices with the same name the enhanced one wins', () => {
+  const compact = { ...voice('Anna'), voiceURI: 'com.apple.voice.compact.de-DE.Anna' };
+  const enhanced = { ...voice('Anna'), voiceURI: 'com.apple.voice.enhanced.de-DE.Anna' };
+  assert.equal(rankVoices([compact, enhanced])[0], enhanced);
+});
+
+test('the dull super-compact voice comes after the normal one of the same name', () => {
+  const dull = { ...voice('Anna'), voiceURI: 'com.apple.voice.super-compact.de-DE.Anna' };
+  const normal = { ...voice('Anna'), voiceURI: 'com.apple.voice.compact.de-DE.Anna' };
+  assert.deepEqual(rankVoices([voice('Eddy'), dull, normal]).slice(0, 2), [normal, dull]);
+});
