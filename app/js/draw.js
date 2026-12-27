@@ -64,5 +64,7 @@ export const ICONS = {
   share: icon('<path d="M8.5 9.5H6V20h12V9.5h-2.5"/><path d="M12 14.5V3.5M8.5 6.8 12 3.5l3.5 3.3"/>'),
   more: icon('<path d="m5 9 7 6.5L19 9"/>'),
   plus: icon('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>'),
+  grip: icon('<path d="M5 8h14M5 12h14M5 16h14"/>'),
+  flag: icon('<path d="M6 21V4M6 5h12l-3 4 3 4H6"/>'),
   undo: icon('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4.5 9.500H14a5 5 0 0 1 0 10H9.5"/>'),
 };

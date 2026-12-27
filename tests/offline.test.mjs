@@ -62,7 +62,7 @@ test('a new version waits for the end of the game', async (t) => {
   assert.equal(await page.locator('.panel output').textContent(), '5');
   assert.deepEqual(await page.evaluate(() => window.sent), []);
 
-  await tap(page, 'Ende');
+  await tap(page, 'Spiel beenden und Endpunkte zählen');
   await tap(page, 'Ohne Bonus beenden');
   await tap(page, 'Neues Spiel');
   await page.waitForFunction(() => window.sent === undefined); // reloaded
@@ -105,7 +105,7 @@ test('the screen stays on during a game and is let go afterwards', async (t) => 
   await page.evaluate(() => { window.locks[0].released = true; }); // the system takes it
   await page.locator('[data-points="5"]').click();
   assert.deepEqual(await held(), [false, true]);
-  await tap(page, 'Ende');
+  await tap(page, 'Spiel beenden und Endpunkte zählen');
   await tap(page, 'Ohne Bonus beenden');
   assert.deepEqual(await held(), [false, false]);
 });

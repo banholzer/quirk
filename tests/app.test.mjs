@@ -42,7 +42,7 @@ test('a whole game: starter, points, last tile, result, rematch', async () => {
   assert.equal(await page.locator('.player').first().locator('.tally path').count(), 16);
 
   await rows(3);
-  await tap('Ende');
+  await tap('Spiel beenden und Endpunkte zählen');
   await tap('Ben hat den letzten Stein gelegt');
   await page.getByRole('heading', { name: 'Ben gewinnt!' }).waitFor();
   assert.deepEqual(await totals(), ['1. Ben 25', '2. Anna 0']);
@@ -108,7 +108,7 @@ test('every turn sounds, even when the last audio context has gone silent', asyn
   const { heard, open: stillOpen } = await page.evaluate(() => ({
     heard: window.heard, open: window.live.filter((ac) => ac.state !== 'closed').length,
   }));
-  assert.equal(heard.length, 6 * 6); // three notes with an overtone each
+  assert.equal(heard.length, 6 * (2 + 6)); // the key, then three notes, with an overtone each
   assert.ok(!heard.includes('silent'));
   assert.ok(stillOpen <= 1, `${stillOpen} contexts are open`); // iOS allows only a few
   await rows(12);
@@ -142,7 +142,7 @@ test('undo, correcting an older turn and a different pronunciation', async () =>
   const { page, tap, rows, turn, heading, totals } = await open('Anna', 'Ben');
   await turn(2, 3);
   await turn(4);
-  await tap('Zurück');
+  await tap('Rückgängig');
   assert.equal(await heading(), 'Ben ist dran');
   assert.equal(await page.locator('.panel output').textContent(), '4');
   await tap('Fertig');
@@ -178,7 +178,7 @@ test('closing the app in the middle of a turn loses nothing', async () => {
 test('finished games are listed and can be deleted', async () => {
   const { page, tap, turn } = await open('Anna', 'Ben');
   await turn(5);
-  await tap('Ende');
+  await tap('Spiel beenden und Endpunkte zählen');
   await tap('Ohne Bonus beenden');
   await tap('Neues Spiel');
   await tap('Alte Spiele');
@@ -190,7 +190,7 @@ test('finished games are listed and can be deleted', async () => {
 test('a game is discarded only after a second tap', async () => {
   const { page, tap, turn } = await open('Anna', 'Ben');
   await turn(5);
-  await tap('Ende');
+  await tap('Spiel beenden und Endpunkte zählen');
   await tap('Spiel verwerfen');
   assert.equal(await page.locator('.panel').count(), 1);
   await page.getByRole('button', { name: /^Wirklich verwerfen/ }).click();
@@ -378,4 +378,94 @@ test('without a share sheet the address is copied, or at least shown', async () 
   await page.evaluate(() => { navigator.share = async () => { throw new DOMException('', 'AbortError'); }; });
   await tap('App teilen');
   assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false);
+});
+
+// Records the sounds and vibrations a page asks for.
+const listen = () => {
+  window.felt = [];
+  navigator.vibrate = (ms) => window.felt.push(ms);
+  const start = OscillatorNode.prototype.start;
+  window.notes = 0;
+  OscillatorNode.prototype.start = function (at) { window.notes += 1; start.call(this, at); };
+};
+
+test('each points key is heard and felt, without sound only felt', async () => {
+  const { page, tap, rows } = await open('Anna', 'Ben');
+  await page.evaluate(listen);
+  await rows(2, 5, 12);
+  const { felt, notes } = await page.evaluate(() => ({ felt: window.felt, notes: window.notes }));
+  assert.deepEqual(felt, [15, 15, 40]);
+  assert.equal(notes, 2 + 2 + 14);
+
+  await tap('Einstellungen');
+  await tap('Kein Ton');
+  await tap('Schließen');
+  await page.evaluate(() => { window.notes = 0; });
+  await rows(3);
+  assert.deepEqual(await page.evaluate(() => [window.notes, window.felt.at(-1)]), [0, 15]);
+});
+
+// Chrome has no ticking switch, so this checks only that a tap reaches it and counts once.
+test('on the iPhone a tap lands on a switch and counts once', async () => {
+  const { page, problems, tap, heading } = await open('Anna', 'Ben');
+  await page.addInitScript(() => {
+    navigator.vibrate = undefined;
+    HTMLInputElement.prototype.switch = false;
+    window.toggled = 0;
+    addEventListener('click', (event) => { if (event.target.matches('.cell input') && event.isTrusted) window.toggled += 1; }, true);
+  });
+  await page.reload();
+  for (const n of [2, 5, 12]) {
+    const { x, y, width, height } = await page.locator(`[data-points="${n}"]`).boundingBox();
+    await page.touchscreen.tap(x + width / 3, y + height / 3);
+  }
+  assert.equal(await page.locator('.panel output').textContent(), '19');
+  assert.equal(await page.evaluate(() => window.toggled), 3);
+  await page.locator('[data-points="3"]').evaluate((button) => button.click()); // as VoiceOver does
+  assert.equal(await page.locator('.panel output').textContent(), '22');
+  await tap('Rückgängig');
+  await tap('Fertig');
+  assert.equal(await heading(), 'Ben ist dran');
+  assert.deepEqual(problems, []);
+});
+
+test('people who change seats are dragged to their new place, or tapped up', async () => {
+  const { page, problems, tap, addName, turn, totals } = await open();
+  const seats = () => page.locator('.seats .name').allTextContents();
+  await addName('Anna');
+  assert.equal(await page.locator('.grip').count(), 0);
+  for (const name of ['Ben', 'Clara', 'Dora']) await addName(name);
+
+  // With a real touch, which the browser would take for scrolling if it could.
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const drag = async (from, to) => {
+    const grips = page.locator('.grip');
+    const [a, b] = [await grips.nth(from).boundingBox(), await grips.nth(to).boundingBox()];
+    const [x, start, end] = [a.x + 20, a.y + 20, b.y + 20];
+    await touch('touchStart', x, start);
+    for (let i = 1; i <= 8; i++) await touch('touchMove', x, start + ((end - start) * i) / 8);
+    const colours = await page.locator('.seats .stone').evaluateAll((els) => els.map((el) => el.innerHTML));
+    await touch('touchEnd');
+    assert.deepEqual(await page.locator('.seats .stone').evaluateAll((els) => els.map((el) => el.innerHTML)), colours); // nothing jumps
+  };
+  await drag(0, 2);
+  assert.deepEqual(await seats(), ['Ben', 'Clara', 'Anna', 'Dora']);
+  await drag(3, 0);
+  assert.deepEqual(await seats(), ['Dora', 'Ben', 'Clara', 'Anna']);
+  await tap('Clara einen Platz nach oben');
+  assert.deepEqual(await seats(), ['Dora', 'Clara', 'Ben', 'Anna']);
+  await tap('Dora ans Ende');
+  assert.deepEqual(await seats(), ['Clara', 'Ben', 'Anna', 'Dora']);
+
+  await tap('Weiter');
+  await tap('Ben');
+  assert.deepEqual(await totals(), ['Ben 0', 'Anna 0', 'Dora 0', 'Clara 0']);
+  await turn(2);
+  await tap('Spiel beenden und Endpunkte zählen');
+  await tap('Ohne Bonus beenden');
+  await tap('Revanche');
+  await tap('Reihenfolge oder Namen ändern');
+  assert.deepEqual(await seats(), ['Clara', 'Ben', 'Anna', 'Dora']);
+  assert.deepEqual(problems, []);
 });

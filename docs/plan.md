@@ -31,32 +31,38 @@ stimmen überein.
 - Namen in Sitzreihenfolge eintippen, frühere Namen als Pillen zum Antippen.
 - Jeder Spieler bekommt einen Stein als Zeichen: eigene Farbe und eigene Form.
   So bleibt er auch bei Farbschwäche erkennbar.
+- Die Reihenfolge lässt sich am Griff vor dem Namen ziehen, auch vor einer
+  Revanche. Farbe und Form gehören zum Platz, nicht zur Person.
 - 2 bis 6 Spieler. Die Anleitung sagt 2 bis 4, es gibt aber sechs Farben.
 - Zum Schluss: „Wer fängt an?“ antippen.
 
 ### Spielen
 
-    Runde 3          Ton  Zurück  Ende
+    Runde 3   ( Spiel beenden und Endpunkte zählen )   Ton
     -----------------------------------
     ● Anna    ||||/ ||||/ ||||/ ||   17
     ◆ Ben     ||||/ ||||/ |||        13
     ■ Clara   ||||/ ||||/ ||||       14
     -----------------------------------
-    ◆ Ben ist dran
+    ◆ Ben ist dran             ( Rückgängig )
 
-          ||||/ ||||/ ||||/ |
-                  16         (4 + 12)
+    ||||/ ||||/ ||||/ |       4 + 12      16
 
-    ( +1 )  ( 2 )  ( 3 )  ( 4 )  ( 5 )
-    (          Qwirkle  12           )
-    ( 0 Punkte )     (   Fertig      )
+    (        2        )  (        3        )
+    (        4        )  (        5        )
+    (             Qwirkle  12              )
+    (                Fertig                )
 
 - Jede Reihe ein Tipp. Die Striche erscheinen sofort, in Fünferbündeln.
-- `+1` ist für den Sonderfall (einzelner erster Stein) und zum Mitzählen
-  Stein für Stein.
-- „0 Punkte“ steht für getauscht oder ausgesetzt.
+- Jede Punktetaste klopft und tickt spürbar. Auf dem iPhone geht das nur über
+  einen unsichtbaren Schalter unter dem Finger, Android vibriert.
+- Eine Taste `+1` gab es bis zum 27.12.2026. Im Spiel hat sie niemand gebraucht.
+- „0 Punkte“ steht für getauscht oder ausgesetzt. Der Knopf ist nur da, solange
+  nichts eingetippt ist.
+- „Spiel beenden“ steht oben, weit weg von „Fertig“, damit es niemand aus
+  Versehen trifft.
 - „Fertig“ bucht den Zug und ruft den Nächsten auf.
-- „Zurück“ nimmt den letzten Tipp oder Zug zurück. Ältere Züge lassen sich im
+- „Rückgängig“ nimmt den letzten Tipp oder Zug zurück. Ältere Züge lassen sich im
   Verlauf korrigieren.
 
 ### Nachzügler

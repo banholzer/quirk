@@ -1,13 +1,14 @@
 import {
   MAX_PLAYERS, MIN_PLAYERS, QWIRKLE, bookTurn, canJoin, createGame, currentPlayer,
-  editPlayer, editTurn, endGame, hasName, join, lastTilePlayer, round, standings,
+  editPlayer, editTurn, endGame, hasName, join, lastTilePlayer, round, seating, standings,
   total, turnPoints, undo, winners,
 } from './game.js';
 import { keepAwake } from './awake.js';
 import { ICONS, TILES, shape, stone, tally } from './draw.js';
 import { install, installWay, onInstallChange } from './install.js';
 import { startOffline, updateWhenIdle } from './offline.js';
-import { playFanfare, playMotif, setPlayThroughMute, soundLog } from './sound.js';
+import { startReordering } from './reorder.js';
+import { playFanfare, playKey, playMotif, setPlayThroughMute, soundLog } from './sound.js';
 import { germanVoices, isDull, speak, stopSpeaking } from './speech.js';
 import { load, save } from './store.js';
 import { VERSION } from './version.js';
@@ -76,9 +77,9 @@ function setupScreen() {
         <button class="round" data-do="share" aria-label="App teilen">${ICONS.share}</button>
         <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button></header>
       <h2>Wer spielt mit?</h2>
-      <p class="muted">Der Reihe nach, im Uhrzeigersinn.</p>
+      <p class="muted">Der Reihe nach, im Uhrzeigersinn.${state.seats.length > 1 ? ' Zum Umsetzen am Griff ziehen.' : ''}</p>
       <ol class="seats">${state.seats.map((person, i) => `
-        <li>${stone(i)}<span class="name">${escape(person.name)}</span>
+        <li>${state.seats.length > 1 ? `<button class="grip" data-do="seat-up" data-index="${i}" aria-label="${escape(person.name)} ${i ? 'einen Platz nach oben' : 'ans Ende'}">${ICONS.grip}</button>` : ''}${stone(i)}<span class="name">${escape(person.name)}</span>
           <button class="round" data-do="unseat" data-index="${i}" aria-label="${escape(person.name)} entfernen">×</button></li>`).join('')}
       </ol>
       ${full ? '<p class="muted">Mehr als sechs geht nicht.</p>' : nameForm('seat')}
@@ -104,20 +105,19 @@ const starterScreen = () => `
     <div class="starters">${state.seats.map((person, i) => `
       <button class="pill starter" style="--accent:var(--${TILES[i].color})" data-do="start" data-index="${i}">${stone(i)}${escape(person.name)}</button>`).join('')}
     </div>
-    <button class="link" data-do="to-setup">Zurück zu den Namen</button>
+    <button class="pill wide" data-do="to-setup">Reihenfolge oder Namen ändern</button>
   </main>`;
 
 function gameScreen() {
   const { game } = state;
   const active = view.editing ? null : currentPlayer(game);
   // Larger marks as long as everybody still fits on the screen.
-  const roomy = game.players.length <= 4 && sum(game.turns.map(turnPoints)) <= 240;
+  const roomy = game.players.length <= 3 && sum(game.turns.map(turnPoints)) <= 240;
   return `
     <header class="bar">
       <h1>Runde ${round(game)}</h1>
+      <button class="pill finish" data-do="ask-end">${ICONS.flag}<span>Spiel beenden und Endpunkte zählen</span></button>
       <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button>
-      <button class="round" data-do="undo" aria-label="Zurück" ${game.turns.length || state.rows.length ? '' : 'disabled'}>${ICONS.undo}</button>
-      <button class="pill small" data-do="ask-end">Ende</button>
     </header>
     <main class="players ${roomy ? 'roomy' : ''}">
       ${game.players.map((player) => playerRow(player, player === active)).join('')}
@@ -137,14 +137,18 @@ function playerRow(player, active) {
     </button>`;
 }
 
-const ROWS = [1, 2, 3, 4, 5];
+const ROWS = [2, 3, 4, 5]; // points of a row; six in a row are a Qwirkle
 
-function formula(rows) {
-  const ones = rows.filter((row) => row === 1).length;
-  const parts = rows.filter((row) => row !== 1);
-  if (ones) parts.push(ones);
-  return parts.length > 1 ? parts.join(' + ') : '';
-}
+// iPhones do not vibrate for web pages, but their own switches tick when a
+// finger taps them (a click by script does not count, since iOS 26.5). So an
+// invisible switch covers each key there. The key below stays for VoiceOver.
+const TICKING_SWITCH = !navigator.vibrate && 'switch' in HTMLInputElement.prototype;
+
+const pointKey = (n, content = n, kind = '') => `
+  <span class="cell ${kind}">
+    <button class="pill key" data-do="row" data-points="${n}">${content}</button>
+    ${TICKING_SWITCH ? '<label aria-hidden="true"><input type="checkbox" switch tabindex="-1"></label>' : ''}
+  </span>`;
 
 function entryPanel() {
   const { editing } = view;
@@ -157,18 +161,22 @@ function entryPanel() {
   view.drawn = points;
   return `
     <section class="panel" style="${colorOf(player)}" aria-label="Punkte eingeben">
-      <h2>${editing ? `${escape(player.name)}: Zug ändern` : `${escape(player.name)} ist dran`}</h2>
+      <header>
+        <h2>${editing ? `${escape(player.name)}: Zug ändern` : `${escape(player.name)} ist dran`}</h2>
+        <button class="pill side" data-do="${editing ? 'edit-back' : 'undo'}" ${rows.length || (!editing && state.game.turns.length) ? '' : 'disabled'}>${ICONS.undo}Rückgängig</button>
+      </header>
       <div class="entry">
-        ${points ? marks : '<span class="hint">Jede Reihe antippen</span>'}
-        <span class="formula">${formula(rows)}</span>
-        <output>${points}</output>
+        ${points ? `${marks}<span class="formula">${rows.length > 1 ? rows.join(' + ') : ''}</span>` : `
+          <span class="hint">Jede Reihe antippen</span>
+          ${editing ? '<button class="pill side" data-do="edit-cancel">Abbrechen</button>' : '<button class="pill side" data-do="book">0 Punkte</button>'}`}
+        ${points || editing ? `<output>${points}</output>` : ''}
       </div>
       <div class="keys">
-        ${ROWS.map((n) => `<button class="pill key" data-do="row" data-points="${n}">${n === 1 ? '+1' : n}</button>`).join('')}
-        <button class="pill key qwirkle" data-do="row" data-points="${QWIRKLE}"><span class="six">${TILES.map((_, i) => shape(i)).join('')}</span>Qwirkle ${QWIRKLE}</button>
+        ${ROWS.map((n) => pointKey(n)).join('')}
+        ${pointKey(QWIRKLE, `<span class="six">${TILES.map((_, i) => shape(i)).join('')}</span>Qwirkle ${QWIRKLE}`, 'qwirkle')}
         ${editing
-          ? `<button class="pill key half" data-do="${rows.length ? 'edit-back' : 'edit-cancel'}">${rows.length ? 'Reihe weg' : 'Abbrechen'}</button><button class="pill done" data-do="edit-save">Ändern</button>`
-          : `<button class="pill key half" data-do="book" ${rows.length ? 'disabled' : ''}>0 Punkte</button><button class="pill done" data-do="book" ${rows.length ? '' : 'disabled'}>Fertig</button>`}
+          ? '<button class="pill done" data-do="edit-save">Ändern</button>'
+          : `<button class="pill done" data-do="book" ${rows.length ? '' : 'disabled'}>Fertig</button>`}
       </div>
     </section>`;
 }
@@ -437,6 +445,15 @@ function shelve() {
 
 const actions = {
   unseat: ({ index }) => { state.seats.splice(index, 1); render(); },
+  // Dragging the grip is quicker, but a tap works with VoiceOver and a keyboard too.
+  'seat-up': ({ index }) => {
+    const from = Number(index);
+    const [person] = state.seats.splice(from, 1);
+    const to = from ? from - 1 : state.seats.length;
+    state.seats.splice(to, 0, person);
+    render();
+    app.querySelectorAll('.grip')[to].focus();
+  },
   'seat-known': ({ name }) => addSeat(state.people.find((person) => person.name === name)),
   'join-known': ({ name }) => addPlayer(state.people.find((person) => person.name === name)),
   'to-setup': () => { view.screen = 'setup'; render(); },
@@ -457,8 +474,10 @@ const actions = {
     if (view.editing) view.editing.rows = [...view.editing.rows, n];
     else state.rows = [...state.rows, n];
     render();
-    if (n === QWIRKLE && state.sound !== 'off') playFanfare();
-    if (n === QWIRKLE) navigator.vibrate?.(40);
+    navigator.vibrate?.(n === QWIRKLE ? 40 : 15);
+    if (state.sound === 'off') return;
+    if (n === QWIRKLE) playFanfare();
+    else playKey(n);
   },
   book: () => {
     state.game = bookTurn(state.game, state.rows);
@@ -537,7 +556,7 @@ const actions = {
     actions['to-setup']();
   },
   rematch: () => {
-    state.seats = [...state.game.players].sort((a, b) => a.tile - b.tile).map(({ name, say: pronounced }) => ({ name, say: pronounced }));
+    state.seats = seating(state.game);
     shelve();
     actions['to-starter']();
   },
@@ -548,7 +567,10 @@ const actions = {
 
 document.addEventListener('click', (event) => {
   if (event.target === sheet) { sheet.close(); return; }
-  const button = event.target.closest('[data-do]');
+  // A tap on a ticking switch clicks its label first, then the switch itself.
+  // Only the second click counts: the phone has ticked by then.
+  const cell = event.target.matches('.cell input') && event.target.closest('.cell');
+  const button = cell ? cell.querySelector('[data-do]') : event.target.closest('[data-do]');
   if (button) actions[button.dataset.do](button.dataset, button, event);
 });
 
@@ -578,4 +600,9 @@ setPlayThroughMute(false);
 view.drawn = sum(state.rows);
 render();
 onInstallChange(renderInstallHint);
+startReordering(app, {
+  // Colour and shape belong to the place, not to the person.
+  restack: (list) => [...list.children].forEach((row, i) => { row.querySelector('.stone').outerHTML = stone(i); }),
+  drop: (order) => { state.seats = order.map((i) => state.seats[i]); render(); },
+});
 startOffline(isIdle);

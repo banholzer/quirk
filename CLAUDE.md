@@ -35,6 +35,10 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
   a new one per sound. Settings → *Ton-Protokoll* shows the state and clock of
   the old and the new context; ask for it if sound fails again. The user confirmed
   on 2026-12-27 that this fixed it.
+- **Haptics on iOS:** no `navigator.vibrate`. A switch (`<input type="checkbox"
+  switch>`) ticks when a finger taps it or its label, not on a click by script
+  (since iOS 26.5). So an invisible one covers each points key (`pointKey` in
+  `js/app.js`). No test can feel that; only the phone tells.
 - **Install hint:** floats on the start page only, never over a game, and comes
   back two weeks after being closed. iOS cannot install from a page, so it shows
   the way there. In Safari 27 that is three lines, Share, "Mehr anzeigen", Home

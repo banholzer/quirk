@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   bookTurn, canJoin, createGame, currentPlayer, editTurn, endGame, join,
-  lastTilePlayer, round, standings, total, turnPoints, undo, winners,
+  lastTilePlayer, round, seating, standings, total, turnPoints, undo, winners,
 } from '../app/js/game.js';
 
 const people = (...names) => names.map((name) => ({ name }));
@@ -83,4 +83,10 @@ test('equal totals share the win and the rank', () => {
   const game = play(createGame(people('Anna', 'Ben', 'Clara')), [3], [5], [5]);
   assert.deepEqual(standings(game).map((s) => `${s.rank} ${s.player.name} ${s.total}`), ['1 Ben 5', '1 Clara 5', '3 Anna 3']);
   assert.deepEqual(winners(game).map((p) => p.name), ['Ben', 'Clara']);
+});
+
+test('another game keeps the order of play, also of somebody who joined late', () => {
+  const game = join(createGame([{ name: 'Anna' }, { name: 'Ben' }, { name: 'Clara' }], 1), { name: 'Dora' });
+  assert.deepEqual(game.players.map((p) => p.name), ['Ben', 'Clara', 'Anna', 'Dora']);
+  assert.deepEqual(seating(game).map((p) => p.name), ['Anna', 'Dora', 'Ben', 'Clara']);
 });

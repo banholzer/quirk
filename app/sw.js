@@ -21,6 +21,7 @@ const FILES = [
   'js/game.js',
   'js/install.js',
   'js/offline.js',
+  'js/reorder.js',
   'js/sound.js',
   'js/speech.js',
   'js/store.js',

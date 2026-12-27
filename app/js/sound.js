@@ -31,6 +31,7 @@ function context() {
   born = performance.now();
   if (ac.state !== 'running') ac.resume();
   setTimeout(() => {
+    if (ctx !== ac) return; // another sound has followed already
     log.unshift(`${new Date().toLocaleTimeString('de-DE')} neu: ${ac.state}, Uhr ${seconds(ac.currentTime)} von 0.3 s${old ? `; ${old}` : ''}`);
     log.length = Math.min(log.length, 12);
   }, 300);
@@ -69,6 +70,13 @@ export function playMotif(player = 0) {
   const start = ac.currentTime + 0.03;
   MOTIFS[player % MOTIFS.length].forEach((freq, i) => note(ac, freq, start + i * 0.13));
   return 560;
+}
+
+// A short knock for each points key, higher for more points.
+const KEY_NOTES = { 2: 523.25, 3: 587.33, 4: 659.25, 5: 783.99 };
+export function playKey(points) {
+  const ac = context();
+  note(ac, KEY_NOTES[points], ac.currentTime + 0.01, 0.14, 0.4);
 }
 
 // A rising run for a completed row of six and for the end of the game.

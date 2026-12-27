@@ -21,6 +21,12 @@ export function createGame(people, starter = 0, now = Date.now()) {
   };
 }
 
+// The people round the table for another game, in the order they played.
+export function seating(game) {
+  const first = game.players.findIndex((player) => player.tile === 0);
+  return [...game.players.slice(first), ...game.players.slice(0, first)].map(({ name, say }) => ({ name, say }));
+}
+
 export const turnPoints = (turn) => sum(turn.rows) + (turn.bonus ?? 0);
 export const turnsOf = (game, tile) => game.turns.filter((turn) => turn.tile === tile);
 export const total = (game, tile) => sum(turnsOf(game, tile).map(turnPoints));
