@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Quirk Klangprobe</title>
+  <meta name="theme-color" content="#0e0f12">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/icon-180.png">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="klangprobe.css">
+</head>
+<body>
+  <main>
+    <h1>Klangprobe</h1>
+    <p>Was spielt dein Handy ab? Mach die drei Durchgänge einmal im Browser und
+      einmal vom Home-Bildschirm.</p>
+    <p class="muted">Du testest gerade: <strong id="where"></strong></p>
+
+    <div class="row" id="runs" role="group" aria-label="Durchgang"></div>
+    <p id="todo" class="todo" aria-live="polite"></p>
+    <div id="checks"></div>
+
+    <h2>Stimme</h2>
+    <p id="voice-hint" class="muted"></p>
+    <div class="row">
+      <label class="field">Name <input id="name" value="Ben" autocomplete="off" maxlength="20"></label>
+      <label class="field">Stimme <select id="voice"></select></label>
+    </div>
+    <div class="row"><button class="pill" id="try-voice" type="button">Anhören</button></div>
+
+    <h2>Ergebnis</h2>
+    <p>Kopieren und in den Chat einfügen. Browser und Home-Bildschirm haben
+      getrennte Ergebnisse.</p>
+    <div class="row">
+      <button class="pill primary" id="copy" type="button">Ergebnis kopieren</button>
+      <button class="pill" id="reset" type="button">Zurücksetzen</button>
+    </div>
+    <pre id="report" tabindex="0"></pre>
+  </main>
+  <script type="module" src="klangprobe.js"></script>
+</body>
+</html>

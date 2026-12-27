@@ -1,0 +1,57 @@
+// Sounds are synthesised, so there are no audio files and no licences to track.
+
+let ctx = null;
+
+export const canPlayThroughMute = () => 'audioSession' in navigator;
+
+// "ambient" obeys the iPhone's mute switch and mixes with music from other
+// apps. "playback" ignores the switch, but may pause that music.
+export function setPlayThroughMute(on) {
+  if (!canPlayThroughMute()) return;
+  navigator.audioSession.type = on ? 'playback' : 'ambient';
+  // The running context keeps its old session, so start a new one next time.
+  ctx?.close();
+  ctx = null;
+}
+
+export const audioState = () => ctx?.state ?? 'none';
+
+function context() {
+  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state !== 'running') ctx.resume();
+  return ctx;
+}
+
+// One marimba-like note: a sine with a short, quiet overtone.
+function note(ac, freq, at, length = 0.5, volume = 0.5) {
+  for (const [ratio, level, decay] of [[1, volume, length], [4, volume * 0.25, length * 0.3]]) {
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.frequency.value = freq * ratio;
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(level, at + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + decay);
+    osc.connect(gain).connect(ac.destination);
+    osc.start(at);
+    osc.stop(at + decay + 0.05);
+  }
+}
+
+// One motif per player, all from the C major pentatonic scale (Hz).
+const MOTIFS = [
+  [523.25, 659.25, 783.99],
+  [783.99, 659.25, 880.0],
+  [587.33, 880.0, 783.99],
+  [659.25, 523.25, 783.99],
+  [880.0, 783.99, 1046.5],
+  [523.25, 783.99, 1046.5],
+];
+
+// Plays a player's motif and returns its length in milliseconds. Call it
+// from a tap: browsers keep the audio context silent otherwise.
+export function playMotif(player = 0) {
+  const ac = context();
+  const start = ac.currentTime + 0.03;
+  MOTIFS[player % MOTIFS.length].forEach((freq, i) => note(ac, freq, start + i * 0.13));
+  return 560;
+}

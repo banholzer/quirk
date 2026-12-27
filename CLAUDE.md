@@ -1,4 +1,26 @@
-# quirkle
+# Quirk
 
-New project, created 2026-12-27. The purpose is not written down yet: ask the
-user in the first session and record it here, together with the ground rules.
+Mobile web app (PWA) that keeps score for the tile game Qwirkle: tally marks
+and total per player, a sound and the spoken name when the next player is up.
+Static files on GitHub Pages at <https://quirk.patrick-banholzer.de/>, all data
+on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
+(German, approved 2026-12-27).
+
+## Ground rules
+
+- Talk to the user in German. The UI is German; code, comments and commit
+  messages are English.
+- Asked for by the user: pill-shaped buttons, bright colours like the tiles,
+  tally marks plus total, late players can join during round 1.
+- No backend, no third-party requests, no tracking, no framework, no build step.
+- **This repo is public.** No home network details, no private data, no photos
+  of the printed rules, no Qwirkle logo.
+- Pushing `main` runs the tests and deploys `app/`. Nothing outside `app/` is
+  served.
+- Saved games are bound to the address, so the domain must not change.
+
+## Commands
+
+    npm ci
+    npm test                             # unit and browser tests, system Chrome
+    python3 -m http.server -d app 8080   # local preview
