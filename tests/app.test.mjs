@@ -346,3 +346,36 @@ test('Safari 27 gets the way through its page menu, older ones the general text'
   await older.hint.getByText('Kein Teilen zu sehen?').waitFor();
   assert.equal(await older.hint.getByRole('listitem').count(), 0);
 });
+
+test('the app address can be shared, from the start page and the settings', async () => {
+  const { page, tap } = await open();
+  await page.evaluate(() => {
+    window.shared = [];
+    navigator.share = async (data) => { window.shared.push(`${data.text} ${data.url} ${navigator.userActivation.isActive}`); };
+  });
+  await tap('App teilen');
+  await tap('Einstellungen');
+  await page.locator('#sheet').getByRole('button', { name: 'Teilen' }).click();
+  const expected = 'Quirk zählt die Punkte beim Qwirkle: https://quirk.patrick-banholzer.de/ true';
+  assert.deepEqual(await page.evaluate(() => window.shared), [expected, expected]);
+});
+
+test('without a share sheet the address is copied, or at least shown', async () => {
+  const { page, tap } = await open();
+  await page.evaluate(() => {
+    navigator.share = undefined;
+    navigator.clipboard.writeText = async (text) => { window.copied = text; };
+  });
+  await tap('App teilen');
+  await page.getByText('Link kopiert').waitFor();
+  assert.equal(await page.evaluate(() => window.copied), 'https://quirk.patrick-banholzer.de/');
+
+  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new DOMException('', 'NotAllowedError'); }; });
+  await tap('App teilen');
+  await page.locator('#sheet').getByText('quirk.patrick-banholzer.de').waitFor();
+  await tap('Schließen');
+
+  await page.evaluate(() => { navigator.share = async () => { throw new DOMException('', 'AbortError'); }; });
+  await tap('App teilen');
+  assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false);
+});

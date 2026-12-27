@@ -73,6 +73,7 @@ function setupScreen() {
   return `
     <main class="page">
       <header class="brand"><img src="icons/icon.svg" alt=""><h1>Quirk</h1>
+        <button class="round" data-do="share" aria-label="App teilen">${ICONS.share}</button>
         <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button></header>
       <h2>Wer spielt mit?</h2>
       <p class="muted">Der Reihe nach, im Uhrzeigersinn.</p>
@@ -291,8 +292,28 @@ function settingsSheet() {
     ${state.sound === 'speech' ? voiceOptions() : ''}
     ${installWay() ? `<h3>App installieren</h3><div class="how">${INSTALL_HOW[installWay()]}</div>` : ''}
     <h3>App weitergeben</h3>
+    <button class="pill primary wide" data-do="share">${ICONS.share}&nbsp;Teilen</button>
     <button class="pill wide" data-do="qr">QR-Code zeigen und drucken</button>
     ${soundLog() ? `<details><summary>Ton-Protokoll</summary><pre>${escape(soundLog())}</pre></details>` : ''}`);
+}
+
+// Always the public address, wherever this copy happens to run.
+const ADDRESS = 'https://quirk.patrick-banholzer.de/';
+
+// Opens the phone's share sheet. Browsers without one copy the address, and
+// where that is not allowed either, the sheet with the address opens.
+async function shareApp() {
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: 'Quirk', text: 'Quirk zählt die Punkte beim Qwirkle:', url: ADDRESS });
+      return;
+    }
+    await navigator.clipboard.writeText(ADDRESS);
+    sheet.close(); // it would cover the message
+    say('Link kopiert');
+  } catch (error) {
+    if (error.name !== 'AbortError') qrSheet(); // AbortError: the user changed their mind
+  }
 }
 
 const CARD = 'quirk-qr.pdf';
@@ -483,6 +504,7 @@ const actions = {
     render();
   },
   'install-later': () => { state.installLater = Date.now() + INSTALL_AGAIN; save(state); renderInstallHint(); },
+  share: shareApp,
   qr: qrSheet,
   card: (_, link, event) => openCard(event),
   sound: ({ mode }) => {
