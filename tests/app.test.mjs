@@ -173,7 +173,8 @@ test('six players with many points fit a small phone, also with a wide font', as
   for (let i = 0; i < 6; i++) await turn(12, 12, 12);
   await rows(12, 5, 4);
   // Fonts differ from phone to phone, and people enlarge them.
-  for (const css of ['html {}', 'html { font-size: 110% } body, button { letter-spacing: .08em }']) {
+  // DejaVu Sans is the widest common font and the one GitHub's runner uses.
+  for (const css of ['html {}', 'body { font-family: "DejaVu Sans" }', 'html { font-size: 110% } body, button { letter-spacing: .08em }']) {
     await page.addStyleTag({ content: css });
     const { width, ends, starts, cut } = await page.evaluate(() => {
       const box = document.querySelector('.panel').getBoundingClientRect();
