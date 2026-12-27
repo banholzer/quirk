@@ -167,12 +167,23 @@ test('a name with HTML in it is shown as text', async () => {
   assert.equal(await page.locator('.players b').count(), 0);
 });
 
-test('six players with many points fit a small phone', async () => {
-  const { page, turn } = await open('Maximiliane Sophie', 'Ben', 'Clara', 'Dora', 'Emil', 'Finn');
+test('six players with many points fit a small phone, also with a wide font', async () => {
+  const { page, tap, rows, turn } = await open('Maximiliane Sophie', 'Ben', 'Clara', 'Dora', 'Emil', 'Finn');
   await page.setViewportSize({ width: 320, height: 568 });
   for (let i = 0; i < 6; i++) await turn(12, 12, 12);
-  const box = await page.locator('.panel').boundingBox();
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-  assert.ok(box.y + box.height <= 568.5, `panel ends at ${box.y + box.height}`);
-  assert.ok(box.y > 160, `only ${box.y} px left for the players`);
+  await rows(12, 5, 4);
+  // Fonts differ from phone to phone, and people enlarge them.
+  for (const css of ['html {}', 'html { font-size: 110% } body, button { letter-spacing: .08em }']) {
+    await page.addStyleTag({ content: css });
+    const { width, ends, starts, cut } = await page.evaluate(() => {
+      const box = document.querySelector('.panel').getBoundingClientRect();
+      const cut = [...document.querySelectorAll('.bar *, .panel *')].filter((el) => el.getBoundingClientRect().right > 320.5 || (el.matches('.pill, h1') && el.scrollWidth > el.clientWidth + 1));
+      return { width: document.documentElement.scrollWidth, ends: box.bottom, starts: box.top, cut: cut.map((el) => el.textContent.trim()) };
+    });
+    assert.equal(width, 320);
+    assert.deepEqual(cut, []);
+    assert.ok(ends <= 568.5, `panel ends at ${ends}`);
+    assert.ok(starts > 150, `only ${starts} px left for the players`);
+  }
+  await tap('Fertig');
 });
