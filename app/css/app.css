@@ -259,3 +259,7 @@ pre { margin: 0; font: .75rem/1.6 ui-monospace, monospace; white-space: pre-wrap
   .panel, #toast { transition: none; }
   #install { animation: none; }
 }
+@media (max-height: 640px) {
+  #install h2 + p { display: none; }
+  #install { align-items: center; gap: .5rem .75rem; }
+}

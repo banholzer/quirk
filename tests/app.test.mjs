@@ -334,8 +334,13 @@ test('Safari 27 gets the way through its page menu, older ones the general text'
     ['drei Striche in der Adressleiste', 'Teilen', 'Mehr anzeigen', 'Zum Home-Bildschirm']);
   await page.setViewportSize({ width: 320, height: 568 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-  const { height } = await hint.boundingBox();
-  assert.ok(height < 340, `the hint is ${height} px high`); // the name field stays visible
+  for (const css of ['html {}', 'body { font-family: "DejaVu Sans" }']) {
+    await page.addStyleTag({ content: css });
+    await hint.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    const field = await page.locator('.name-form').boundingBox();
+    const { y } = await hint.boundingBox();
+    assert.ok(y >= field.y + field.height, `the hint covers the name field: ${y} < ${field.y + field.height}`);
+  }
 
   const older = await openUninstalled(safari('18.6'));
   await older.hint.getByText('Kein Teilen zu sehen?').waitFor();
