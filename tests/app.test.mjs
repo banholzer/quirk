@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import jsQR from 'jsqr';
 import { launch, openPage, serve } from './helpers.mjs';
 
 let server;
@@ -73,12 +74,47 @@ test('the next player is called by name, as the sound setting says', async () =>
   await page.waitForFunction(() => window.spoken.length === 2);
   assert.deepEqual(await spoken(), ['Anna fängt an', 'Ben ist dran']);
 
-  await tap('Ton: Ton und Ansage');
+  await tap('Einstellungen');
   await tap('Nur Ton');
   await tap('Schließen');
   await turn(2);
   await page.waitForTimeout(800);
   assert.equal((await spoken()).length, 2);
+});
+
+// iOS: a context that was interrupted says "running" but makes no sound.
+test('every turn sounds, even when the last audio context has gone silent', async () => {
+  const { page, tap, rows, turn } = await open('Anna', 'Ben');
+  await page.evaluate(() => {
+    window.heard = [];
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real {
+      createOscillator() {
+        const osc = super.createOscillator();
+        const start = osc.start.bind(osc);
+        osc.start = (at) => { window.heard.push(this.dead ? 'silent' : 'sound'); start(at); };
+        return osc;
+      }
+    };
+    window.live = [];
+    const Tracked = window.AudioContext;
+    window.AudioContext = function () { const ac = new Tracked(); window.live.push(ac); return ac; };
+  });
+  for (let i = 0; i < 6; i++) {
+    await turn(2);
+    // The announcement or a pause kills it.
+    await page.evaluate(() => { window.live.at(-1).dead = true; });
+  }
+  const { heard, open: stillOpen } = await page.evaluate(() => ({
+    heard: window.heard, open: window.live.filter((ac) => ac.state !== 'closed').length,
+  }));
+  assert.equal(heard.length, 6 * 6); // three notes with an overtone each
+  assert.ok(!heard.includes('silent'));
+  assert.ok(stillOpen <= 1, `${stillOpen} contexts are open`); // iOS allows only a few
+  await rows(12);
+  await page.waitForTimeout(400);
+  await tap('Einstellungen');
+  assert.match(await page.locator('details pre').textContent(), /neu: running/);
 });
 
 test('voice and tone can be compared, and the choice is kept', async () => {
@@ -92,7 +128,7 @@ test('voice and tone can be compared, and the choice is kept', async () => {
     speechSynthesis.speak = (u) => window.said.push(`${u.voice.voiceURI.split('.')[3]} ${u.pitch}`);
   });
   await page.reload();
-  await tap('Ton: Ton und Ansage');
+  await tap('Einstellungen');
   await tap('Heller');
   await tap('Anna (einfach)');
   assert.deepEqual(await page.evaluate(() => window.said), ['compact 1.2', 'super-compact 1.2']);
@@ -187,4 +223,41 @@ test('six players with many points fit a small phone, also with a wide font', as
     assert.ok(starts > 150, `only ${starts} px left for the players`);
   }
   await tap('Fertig');
+});
+
+test('the settings show a QR code that leads to the app, and the card to print', async () => {
+  const { page, problems, tap } = await open();
+  await tap('Einstellungen');
+  await tap('QR-Code zeigen und drucken');
+  await page.waitForFunction(() => document.querySelector('.qr').naturalWidth > 0);
+  const { data, width, height } = await page.evaluate(() => {
+    const canvas = new OffscreenCanvas(600, 600);
+    const context = canvas.getContext('2d');
+    context.drawImage(document.querySelector('.qr'), 0, 0, 600, 600);
+    const image = context.getImageData(0, 0, 600, 600);
+    return { data: [...image.data], width: image.width, height: image.height };
+  });
+  assert.equal(jsQR(new Uint8ClampedArray(data), width, height)?.data, 'https://quirk.patrick-banholzer.de/');
+
+  const link = page.getByRole('link', { name: 'PDF zum Ausdrucken' });
+  const pdf = await page.request.get(await link.evaluate((a) => a.href));
+  assert.equal(pdf.headers()['content-type'], 'application/pdf');
+  assert.deepEqual(problems, []);
+});
+
+test('the installed iPhone app shares the card instead of opening it', async () => {
+  const { page, tap } = await open();
+  await page.evaluate(() => {
+    navigator.standalone = true;
+    navigator.canShare = () => true;
+    navigator.share = async ({ files }) => { window.shared = [files[0].name, files[0].type, files[0].size > 1000]; };
+  });
+  await tap('Einstellungen');
+  const loaded = page.waitForResponse(/quirk-qr\.pdf$/).then((response) => response.finished());
+  await tap('QR-Code zeigen und drucken');
+  await loaded;
+  await page.waitForTimeout(100);
+  await page.getByRole('link', { name: 'PDF zum Ausdrucken' }).click();
+  assert.deepEqual(await page.evaluate(() => window.shared), ['quirk-qr.pdf', 'application/pdf', true]);
+  assert.equal(page.context().pages().length, 1);
 });

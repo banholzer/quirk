@@ -112,8 +112,9 @@ offen):**
 - Der Ton lässt Musik aus anderen Apps weiterlaufen, die Ansage stoppt sie. Eine
   Webseite kann das nicht steuern. WebKit hat es am 2026-11-07 geändert (Bug
   218815). Welche iOS-Version das enthält, ist offen.
-- Mit Stummschaltung ist der Ton nur mit Übergehen zu hören. Zur Ansage
-  widersprechen sich die Beobachtungen, darauf ist also kein Verlass.
+- Mit Stummschaltung bleibt die Ansage stumm, auch beim Versuch, sie zu
+  übergehen. In der App am selben Tag bestätigt. Nur der Ton ließe sich
+  übergehen.
 
 **Android (2026-12-27, Emulator mit Android 14 und Chrome 113):** Ansage,
 Offline-Kopie und Installation funktionieren. Ob die Ansage dort Musik

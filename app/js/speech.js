@@ -32,6 +32,10 @@ export function onVoicesChanged(callback) {
   if (canSpeak()) speechSynthesis.addEventListener?.('voiceschanged', callback);
 }
 
+export function stopSpeaking() {
+  if (canSpeak() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+}
+
 // Safari can drop an utterance that nothing refers to any more.
 let current = null;
 
@@ -42,7 +46,7 @@ export function speak(text, { voice = germanVoices()[0], pitch = 1, rate = 1, on
     onEvent('unsupported');
     return;
   }
-  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  stopSpeaking();
   current = new SpeechSynthesisUtterance(text);
   current.lang = voice?.lang.replace('_', '-') ?? 'de-DE';
   if (voice) current.voice = voice;

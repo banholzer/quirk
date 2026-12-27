@@ -6,6 +6,8 @@ const CACHE = `quirk-${VERSION}`;
 const FILES = [
   './',
   'manifest.webmanifest',
+  'qr.svg',
+  'quirk-qr.pdf',
   'css/base.css',
   'css/app.css',
   'icons/icon.svg',

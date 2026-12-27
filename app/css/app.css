@@ -71,7 +71,7 @@ input:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .page h2.big { margin-top: 1rem; font-size: 2.25rem; line-height: 1.1; }
 .brand { display: flex; align-items: center; gap: .75rem; }
 .brand img { width: 3rem; height: 3rem; border-radius: .75rem; }
-.brand h1 { margin: 0; }
+.brand h1 { flex: 1; margin: 0; }
 .page footer { margin-top: 2.5rem; font-size: .9375rem; }
 
 .seats, .ranking { margin: 0; padding: 0; list-style: none; }
@@ -191,6 +191,11 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 dialog h2 { margin: 0 0 .75rem; font-size: 1.5rem; font-weight: 800; }
 dialog h3 { margin: 1.25rem 0 .25rem; }
 dialog .wide { margin-bottom: .625rem; }
+details { margin-top: 1rem; color: var(--muted); }
+summary { min-height: 2.75rem; line-height: 2.75rem; cursor: pointer; }
+pre { margin: 0; font: .75rem/1.6 ui-monospace, monospace; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+.qr { display: block; width: min(100%, 17rem); margin: 0 auto .75rem; border-radius: 1rem; }
+.address { font-weight: 700; text-align: center; }
 .with-stone { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
 .fields { display: grid; gap: .75rem; }
 .fields label { display: grid; gap: .25rem; color: var(--muted); }

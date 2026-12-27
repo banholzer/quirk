@@ -1,6 +1,8 @@
 // Sounds are synthesised, so there are no audio files and no licences to track.
 
 let ctx = null;
+let born = 0;  // when `ctx` was made, by the wall clock
+const log = []; // what the last sounds found, for the settings
 
 export const canPlayThroughMute = () => 'audioSession' in navigator;
 
@@ -9,17 +11,30 @@ export const canPlayThroughMute = () => 'audioSession' in navigator;
 export function setPlayThroughMute(on) {
   if (!canPlayThroughMute()) return;
   navigator.audioSession.type = on ? 'playback' : 'ambient';
-  // The running context keeps its old session, so start a new one next time.
-  ctx?.close();
-  ctx = null;
 }
 
 export const audioState = () => ctx?.state ?? 'none';
 
+export const soundLog = () => log.join('\n');
+
+const seconds = (n) => `${n.toFixed(1)} s`;
+
+// A new audio context for every sound. On iOS a context can fall silent after
+// an announcement, a pause or a locked screen: it still says "running", but its
+// clock stands still and resume() does nothing (WebKit bug 263627). All sounds
+// here follow a tap, so a new context may always start.
 function context() {
-  ctx ??= new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state !== 'running') ctx.resume();
-  return ctx;
+  const old = ctx && `alt: ${ctx.state}, Uhr ${seconds(ctx.currentTime)} von ${seconds((performance.now() - born) / 1000)}`;
+  ctx?.close();
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  ctx = ac;
+  born = performance.now();
+  if (ac.state !== 'running') ac.resume();
+  setTimeout(() => {
+    log.unshift(`${new Date().toLocaleTimeString('de-DE')} neu: ${ac.state}, Uhr ${seconds(ac.currentTime)} von 0.3 s${old ? `; ${old}` : ''}`);
+    log.length = Math.min(log.length, 12);
+  }, 300);
+  return ac;
 }
 
 // One marimba-like note: a sine with a short, quiet overtone.

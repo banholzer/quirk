@@ -6,8 +6,8 @@ import {
 import { keepAwake } from './awake.js';
 import { ICONS, TILES, shape, stone, tally } from './draw.js';
 import { startOffline, updateWhenIdle } from './offline.js';
-import { playFanfare, playMotif, setPlayThroughMute } from './sound.js';
-import { germanVoices, isDull, speak } from './speech.js';
+import { playFanfare, playMotif, setPlayThroughMute, soundLog } from './sound.js';
+import { germanVoices, isDull, speak, stopSpeaking } from './speech.js';
 import { load, save } from './store.js';
 import { VERSION } from './version.js';
 
@@ -53,6 +53,7 @@ const speakNow = (text) => speak(text, { voice: chosenVoice(), pitch: tone().pit
 let speechTimer;
 function announce(play, text) {
   clearTimeout(speechTimer);
+  stopSpeaking(); // or it would drown the sound
   if (state.sound === 'off') return;
   const length = play();
   if (state.sound === 'speech') speechTimer = setTimeout(() => speakNow(text), length);
@@ -69,7 +70,8 @@ function setupScreen() {
   const full = state.seats.length >= MAX_PLAYERS;
   return `
     <main class="page">
-      <header class="brand"><img src="icons/icon.svg" alt=""><h1>Quirk</h1></header>
+      <header class="brand"><img src="icons/icon.svg" alt=""><h1>Quirk</h1>
+        <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button></header>
       <h2>Wer spielt mit?</h2>
       <p class="muted">Der Reihe nach, im Uhrzeigersinn.</p>
       <ol class="seats">${state.seats.map((person, i) => `
@@ -110,7 +112,7 @@ function gameScreen() {
   return `
     <header class="bar">
       <h1>Runde ${round(game)}</h1>
-      <button class="round" data-do="ask-sound" aria-label="Ton: ${soundMode().label}">${ICONS[soundMode().id]}</button>
+      <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button>
       <button class="round" data-do="undo" aria-label="Zurück" ${game.turns.length || state.rows.length ? '' : 'disabled'}>${ICONS.undo}</button>
       <button class="pill small" data-do="ask-end">Ende</button>
     </header>
@@ -204,7 +206,7 @@ const historyScreen = () => `
     <button class="pill wide" data-do="to-setup">Zurück</button>
   </main>`;
 
-const isIdle = () => !state.game && !state.seats.length && !app.querySelector('input')?.value;
+const isIdle = () => !state.game && !state.seats.length && !app.querySelector('input')?.value && !sheet.open;
 
 function render() {
   save(state);
@@ -245,13 +247,45 @@ function endSheet() {
     <button class="pill wide" data-do="discard">Spiel verwerfen</button>`);
 }
 
-function soundSheet() {
+function settingsSheet() {
   openSheet(`
-    <h2>Ton</h2>
+    <h2>Einstellungen</h2>
+    <h3>Ton</h3>
     ${SOUND_MODES.map((mode) => `<button class="pill wide" data-do="sound" data-mode="${mode.id}" aria-pressed="${mode === soundMode()}">${mode.label}</button>`).join('')}
     <p class="muted">Nichts zu hören? Schalte die Stummschaltung aus und dreh die Medienlautstärke hoch. Die Ansage unterbricht auf dem iPhone Musik aus anderen Apps, der Ton allein nicht.</p>
-    ${state.sound === 'speech' ? voiceOptions() : ''}`);
+    ${state.sound === 'speech' ? voiceOptions() : ''}
+    <h3>App weitergeben</h3>
+    <button class="pill wide" data-do="qr">QR-Code zeigen und drucken</button>
+    ${soundLog() ? `<details><summary>Ton-Protokoll</summary><pre>${escape(soundLog())}</pre></details>` : ''}`);
 }
+
+const CARD = 'quirk-qr.pdf';
+let cardFile = null;
+
+function qrSheet() {
+  openSheet(`
+    <h2>Quirk weitergeben</h2>
+    <img class="qr" src="qr.svg" alt="QR-Code zu quirk.patrick-banholzer.de">
+    <p class="address">quirk.patrick-banholzer.de</p>
+    <a class="pill primary wide" href="${CARD}" target="_blank" data-do="card">PDF zum Ausdrucken</a>
+    <p class="muted">Der Code ist darauf 5 × 5 cm groß. Ausgeschnitten passt die Karte in die Spielanleitung.</p>`);
+  // The share sheet opens only right after a tap, so the file must be ready.
+  fetch(CARD).then((response) => response.blob()).then((blob) => {
+    cardFile = new File([blob], CARD, { type: 'application/pdf' });
+  }).catch(() => { cardFile = null; });
+}
+
+// An installed iPhone app has no back button, so a PDF opened there would trap
+// the user. The share sheet can print, save and send it instead.
+function openCard(event) {
+  if (navigator.standalone === undefined || !cardFile || !navigator.canShare?.({ files: [cardFile] })) return;
+  event.preventDefault();
+  navigator.share({ files: [cardFile] }).catch(() => {});
+}
+
+// Who the settings use as an example: the next player, or anybody.
+const samplePlayer = () =>
+  (state.game && !state.game.end ? currentPlayer(state.game) : { tile: 0, ...(state.seats[0] ?? { name: 'Ben' }) });
 
 function voiceOptions() {
   const voices = germanVoices();
@@ -268,10 +302,10 @@ function tryVoice(changes) {
   Object.assign(state, changes);
   save(state);
   const { scrollTop } = sheet;
-  soundSheet();
+  settingsSheet();
   sheet.scrollTop = scrollTop;
   clearTimeout(speechTimer);
-  speakNow(`${spoken(currentPlayer(state.game))} ist dran`);
+  speakNow(`${spoken(samplePlayer())} ist dran`);
 }
 
 function joinSheet() {
@@ -405,12 +439,14 @@ const actions = {
     speakNow(`${pronounced.value.trim() || name.value.trim()} ist dran`);
   },
 
-  'ask-sound': soundSheet,
+  settings: settingsSheet,
+  qr: qrSheet,
+  card: (_, link, event) => openCard(event),
   sound: ({ mode }) => {
     state.sound = mode;
-    render();
-    soundSheet();
-    announceNext();
+    save(state);
+    settingsSheet();
+    announce(() => playMotif(samplePlayer().tile), `${spoken(samplePlayer())} ist dran`);
   },
   tone: ({ id }) => tryVoice({ tone: id }),
   voice: ({ id }) => tryVoice({ voice: id }),
@@ -448,7 +484,7 @@ const actions = {
 document.addEventListener('click', (event) => {
   if (event.target === sheet) { sheet.close(); return; }
   const button = event.target.closest('[data-do]');
-  if (button) actions[button.dataset.do](button.dataset, button);
+  if (button) actions[button.dataset.do](button.dataset, button, event);
 });
 
 document.addEventListener('submit', (event) => {

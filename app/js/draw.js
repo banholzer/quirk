@@ -58,10 +58,7 @@ export function tally(count, from = count) {
 const icon = (paths) =>
   `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
-const SPEAKER = '<path d="M4 9.500v5h3.500L12 18.500v-13L7.5 9.500Z" fill="currentColor"/>';
 export const ICONS = {
-  speech: icon('<path d="M4 5h16v11h-9l-4.5 4V16H4Z"/><path d="M8.5 9.200h7M8.5 12.200h4.5"/>'),
-  sound: icon(`${SPEAKER}<path d="M15.5 9.500a3.5 3.5 0 0 1 0 5M18 7a7 7 0 0 1 0 10"/>`),
-  off: icon(`${SPEAKER}<path d="m16 9.5 5 5m0-5-5 5"/>`),
+  settings: icon('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'),
   undo: icon('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4.5 9.500H14a5 5 0 0 1 0 10H9.5"/>'),
 };

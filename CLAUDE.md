@@ -24,11 +24,17 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
     npm ci
     npm test                             # unit and browser tests, system Chrome
     python3 -m http.server -d app 8080   # local preview
+    npm run qr                           # redraw app/qr.svg and app/quirk-qr.pdf
 
 ## Learned the hard way
 
 - **Voices on iOS:** Safari offers only the preinstalled voices, some twice under
   one name. The "super-compact" one sounds dull; only `voiceURI` tells.
+- **Sound on iOS:** the user heard the motif only in the first round. A kept audio
+  context can go silent there while it still says "running", so `sound.js` makes
+  a new one per sound. Settings → *Ton-Protokoll* shows the state and clock of
+  the old and the new context; ask for it if sound fails again. The user confirmed
+  on 2026-12-27 that this fixed it.
 - **Updates:** the page switches to a new version only while no game is running
   (`js/offline.js`). While Playwright is attached, Chrome never lets the new
   service worker take over, so the test checks what the page asks for. In an
