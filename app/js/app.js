@@ -5,6 +5,7 @@ import {
 } from './game.js';
 import { keepAwake } from './awake.js';
 import { ICONS, TILES, shape, stone, tally } from './draw.js';
+import { install, installWay, onInstallChange } from './install.js';
 import { startOffline, updateWhenIdle } from './offline.js';
 import { playFanfare, playMotif, setPlayThroughMute, soundLog } from './sound.js';
 import { germanVoices, isDull, speak, stopSpeaking } from './speech.js';
@@ -14,6 +15,7 @@ import { VERSION } from './version.js';
 const app = document.getElementById('app');
 const sheet = document.getElementById('sheet');
 const toast = document.getElementById('toast');
+const installHint = document.getElementById('install');
 
 const state = load();
 // What is on screen but not worth keeping.
@@ -206,6 +208,38 @@ const historyScreen = () => `
     <button class="pill wide" data-do="to-setup">Zurück</button>
   </main>`;
 
+/* Floating hint on the start page, as long as the app is not installed */
+
+const INSTALL_AGAIN = 14 * 24 * 60 * 60 * 1000;
+
+const INSTALL_HOW = {
+  button: '<button class="pill primary wide" data-do="install">Installieren</button>',
+  safari: `<p>Tippe nacheinander auf:</p>
+    <ol class="steps">
+      <li><span class="step">${ICONS.lines}</span>drei Striche in der Adressleiste</li>
+      <li><span class="step">${ICONS.share}</span>Teilen</li>
+      <li><span class="step">${ICONS.more}</span>Mehr anzeigen</li>
+      <li><span class="step">${ICONS.plus}</span>Zum Home-Bildschirm</li>
+    </ol>`,
+  ios: `<p>Tippe auf <strong class="with-icon">Teilen ${ICONS.share}</strong> und dann auf <strong>Zum Home-Bildschirm</strong>.</p>
+    <p class="muted">Kein Teilen zu sehen? Dann steckt es im Menü der Adressleiste.</p>`,
+  menu: '<p>Öffne das Menü des Browsers und tippe auf <strong>App installieren</strong> oder <strong>Zum Startbildschirm hinzufügen</strong>.</p>',
+};
+
+function renderInstallHint() {
+  const way = view.screen === 'setup' && Date.now() >= state.installLater ? installWay() : null;
+  document.body.classList.toggle('hinting', Boolean(way));
+  if (way === installHint.dataset.way) return; // leave it alone, or it slides in again
+  installHint.hidden = !way;
+  if (!way) { delete installHint.dataset.way; return; }
+  installHint.dataset.way = way;
+  installHint.innerHTML = `
+    <img src="icons/icon.svg" alt="">
+    <div><h2>Quirk als App installieren</h2><p class="muted">Eigenes Symbol, keine Browserleiste.</p></div>
+    <button class="round" data-do="install-later" aria-label="Hinweis schließen">×</button>
+    <div class="how">${INSTALL_HOW[way]}</div>`;
+}
+
 const isIdle = () => !state.game && !state.seats.length && !app.querySelector('input')?.value && !sheet.open;
 
 function render() {
@@ -213,6 +247,7 @@ function render() {
   const { screen } = view;
   keepAwake(screen === 'game' && !state.game.end);
   updateWhenIdle();
+  renderInstallHint();
   const content = screen === 'game'
     ? (state.game.end ? resultScreen() : gameScreen())
     : { setup: setupScreen, starter: starterScreen, history: historyScreen }[screen]();
@@ -254,6 +289,7 @@ function settingsSheet() {
     ${SOUND_MODES.map((mode) => `<button class="pill wide" data-do="sound" data-mode="${mode.id}" aria-pressed="${mode === soundMode()}">${mode.label}</button>`).join('')}
     <p class="muted">Nichts zu hören? Schalte die Stummschaltung aus und dreh die Medienlautstärke hoch. Die Ansage unterbricht auf dem iPhone Musik aus anderen Apps, der Ton allein nicht.</p>
     ${state.sound === 'speech' ? voiceOptions() : ''}
+    ${installWay() ? `<h3>App installieren</h3><div class="how">${INSTALL_HOW[installWay()]}</div>` : ''}
     <h3>App weitergeben</h3>
     <button class="pill wide" data-do="qr">QR-Code zeigen und drucken</button>
     ${soundLog() ? `<details><summary>Ton-Protokoll</summary><pre>${escape(soundLog())}</pre></details>` : ''}`);
@@ -440,6 +476,13 @@ const actions = {
   },
 
   settings: settingsSheet,
+  install: async () => {
+    const agreed = install(); // must start inside the tap
+    sheet.close();
+    if (!await agreed) state.installLater = Date.now() + INSTALL_AGAIN;
+    render();
+  },
+  'install-later': () => { state.installLater = Date.now() + INSTALL_AGAIN; save(state); renderInstallHint(); },
   qr: qrSheet,
   card: (_, link, event) => openCard(event),
   sound: ({ mode }) => {
@@ -512,4 +555,5 @@ document.addEventListener('submit', (event) => {
 setPlayThroughMute(false);
 view.drawn = sum(state.rows);
 render();
+onInstallChange(renderInstallHint);
 startOffline(isIdle);

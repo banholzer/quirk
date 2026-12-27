@@ -172,6 +172,40 @@ button.player { cursor: pointer; touch-action: manipulation; }
 .confetti span { position: absolute; top: -3rem; width: 2rem; height: 2rem; animation: fall 2s ease-in both; }
 @keyframes fall { to { transform: translateY(110dvh) rotate(400deg); } }
 
+/* Floating install hint */
+
+#install {
+  position: fixed;
+  right: .75rem;
+  bottom: calc(env(safe-area-inset-bottom) + .75rem);
+  left: .75rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .75rem;
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1rem;
+  border: 1px solid #3a3d47;
+  border-radius: 1.5rem;
+  background: #202228;
+  box-shadow: 0 .75rem 2.5rem rgb(0 0 0 / .7);
+  animation: rise 350ms 600ms cubic-bezier(.2, .9, .3, 1.15) both;
+}
+#install[hidden] { display: none; }
+#install img { width: 2.75rem; height: 2.75rem; border-radius: .75rem; }
+#install h2 { margin: 0; font-size: 1.125rem; font-weight: 800; line-height: 1.2; }
+#install p { margin: .125rem 0 0; font-size: .9375rem; }
+#install .how { grid-column: 1 / -1; }
+.how p { margin: 0 0 .375rem; }
+.steps { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: center; gap: .75rem; font-weight: 700; line-height: 1.25; }
+.step { display: grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; border-radius: .625rem; background: #34373f; }
+.with-icon { white-space: nowrap; }
+.with-icon .icon { width: 1.25rem; height: 1.25rem; vertical-align: -.2rem; }
+.hinting .page { padding-bottom: calc(env(safe-area-inset-bottom) + 22rem); }
+@keyframes rise { from { opacity: 0; transform: translateY(2rem); } }
+
 /* Sheet and toast */
 
 dialog {
@@ -223,4 +257,5 @@ pre { margin: 0; font: .75rem/1.6 ui-monospace, monospace; white-space: pre-wrap
   .confetti { display: none; }
   .tally .new { animation: none; stroke-dashoffset: 0; }
   .panel, #toast { transition: none; }
+  #install { animation: none; }
 }

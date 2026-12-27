@@ -261,3 +261,83 @@ test('the installed iPhone app shares the card instead of opening it', async () 
   assert.deepEqual(await page.evaluate(() => window.shared), ['quirk-qr.pdf', 'application/pdf', true]);
   assert.equal(page.context().pages().length, 1);
 });
+
+// Opens the start page as a browser that is not the installed app.
+async function openUninstalled(setUp) {
+  const { page, problems } = await openPage(browser, `${server.url}/`);
+  await page.addInitScript(setUp);
+  await page.reload();
+  const hint = page.getByRole('complementary', { name: 'App installieren' });
+  return { page, problems, hint };
+}
+const iphone = (standalone) => `navigator.standalone = ${standalone}`;
+
+test('in Safari a floating hint explains how to install, and can be closed', async () => {
+  const { page, problems, hint } = await openUninstalled(iphone(false));
+  await hint.getByText('Zum Home-Bildschirm').waitFor();
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+
+  await hint.getByRole('button', { name: 'Hinweis schließen' }).click();
+  await page.reload();
+  assert.equal(await hint.count(), 0);
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await page.locator('#sheet').getByText('Zum Home-Bildschirm').waitFor(); // still to be found there
+  await page.evaluate(() => { const s = JSON.parse(localStorage.quirk); s.installLater = Date.now() - 1; localStorage.quirk = JSON.stringify(s); });
+  await page.reload();
+  await hint.waitFor(); // two weeks later
+  assert.deepEqual(problems, []);
+});
+
+test('the hint stays away from a game, the installed app and other browsers', async () => {
+  const { page, hint } = await openUninstalled(iphone(false));
+  await hint.waitFor();
+  for (const name of ['Anna', 'Ben']) {
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByRole('button', { name: 'Dazu' }).click();
+  }
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  assert.equal(await hint.count(), 0);
+  await page.getByRole('button', { name: 'Anna' }).click();
+  assert.equal(await hint.count(), 0);
+
+  assert.equal(await (await openUninstalled(iphone(true))).hint.count(), 0);
+  assert.equal(await (await openUninstalled('')).hint.count(), 0);
+});
+
+test('on Android the button uses the offer of the browser', async () => {
+  const { page, hint } = await openUninstalled('');
+  const offer = (outcome) => page.evaluate((result) => {
+    const event = new Event('beforeinstallprompt', { cancelable: true });
+    event.prompt = () => { window.asked = navigator.userActivation.isActive; };
+    event.userChoice = Promise.resolve({ outcome: result });
+    dispatchEvent(event);
+    return event.defaultPrevented;
+  }, outcome);
+  assert.equal(await offer('accepted'), true);
+  await hint.getByRole('button', { name: 'Installieren' }).click();
+  assert.equal(await page.evaluate(() => window.asked), true);
+  await hint.waitFor({ state: 'hidden' });
+
+  await offer('dismissed');
+  await hint.getByRole('button', { name: 'Installieren' }).click();
+  await hint.waitFor({ state: 'hidden' });
+  await offer('accepted'); // the browser offers again, but the user just said no
+  assert.equal(await hint.count(), 0);
+});
+
+test('Safari 27 gets the way through its page menu, older ones the general text', async () => {
+  const safari = (version) => `navigator.standalone = false;
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${version} Mobile/15E148 Safari/604.1' });`;
+  const { hint, page } = await openUninstalled(safari('27.2'));
+  assert.deepEqual((await hint.getByRole('listitem').allTextContents()).map((text) => text.trim()),
+    ['drei Striche in der Adressleiste', 'Teilen', 'Mehr anzeigen', 'Zum Home-Bildschirm']);
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  const { height } = await hint.boundingBox();
+  assert.ok(height < 340, `the hint is ${height} px high`); // the name field stays visible
+
+  const older = await openUninstalled(safari('18.6'));
+  await older.hint.getByText('Kein Teilen zu sehen?').waitFor();
+  assert.equal(await older.hint.getByRole('listitem').count(), 0);
+});

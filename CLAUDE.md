@@ -35,6 +35,11 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
   a new one per sound. Settings → *Ton-Protokoll* shows the state and clock of
   the old and the new context; ask for it if sound fails again. The user confirmed
   on 2026-12-27 that this fixed it.
+- **Install hint:** floats on the start page only, never over a game, and comes
+  back two weeks after being closed. iOS cannot install from a page, so it shows
+  the way there. In Safari 27 that is three lines, Share, "Mehr anzeigen", Home
+  Screen (seen on the user's phone); older versions get a general text. Chrome on
+  Android gets a button (`js/install.js`).
 - **Updates:** the page switches to a new version only while no game is running
   (`js/offline.js`). While Playwright is attached, Chrome never lets the new
   service worker take over, so the test checks what the page asks for. In an

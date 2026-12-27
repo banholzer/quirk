@@ -19,6 +19,7 @@ const FILES = [
   'js/awake.js',
   'js/draw.js',
   'js/game.js',
+  'js/install.js',
   'js/offline.js',
   'js/sound.js',
   'js/speech.js',

@@ -8,6 +8,7 @@ const empty = () => ({
   sound: 'speech', // 'speech' (sound and voice), 'sound' or 'off'
   voice: '',       // address of the chosen voice, '' for the best one
   tone: 'normal',  // 'normal', 'bright' or 'lively'
+  installLater: 0, // when to offer installing again, after the hint was closed
   people: [],      // names used before, latest first: { name, say }
   seats: [],       // names entered for the next game
   game: null,

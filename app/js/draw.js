@@ -60,5 +60,9 @@ const icon = (paths) =>
 
 export const ICONS = {
   settings: icon('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.8"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>'),
+  lines: icon('<path d="M4 6.5h16M4 12h16M4 17.5h10"/>'),
+  share: icon('<path d="M8.5 9.5H6V20h12V9.5h-2.5"/><path d="M12 14.5V3.5M8.5 6.8 12 3.5l3.5 3.3"/>'),
+  more: icon('<path d="m5 9 7 6.5L19 9"/>'),
+  plus: icon('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>'),
   undo: icon('<path d="M8.5 5 4 9.5 8.5 14"/><path d="M4.5 9.500H14a5 5 0 0 1 0 10H9.5"/>'),
 };
