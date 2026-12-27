@@ -5,6 +5,7 @@ const VERSION = 1;
 
 const empty = () => ({
   v: VERSION,
+  language: '',    // 'de', 'en' or '' for the language of the phone
   sound: 'speech', // 'speech' (sound and voice), 'sound' or 'off'
   voice: '',       // address of the chosen voice, '' for the best one
   tone: 'normal',  // 'normal', 'bright' or 'lively'

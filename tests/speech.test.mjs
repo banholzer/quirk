@@ -9,6 +9,14 @@ test('only German voices are offered', () => {
   assert.deepEqual(names([voice('Samantha', 'en-US'), voice('Anna'), voice('Dena', 'den-CA')]), ['Anna']);
 });
 
+test('English prefers the accent of the phone and puts the joke voices last', () => {
+  const joke = { ...voice('Bells', 'en-US'), voiceURI: 'com.apple.speech.synthesis.voice.Bells' };
+  const voices = [joke, voice('Anna'), voice('Samantha', 'en-US'), voice('Daniel', 'en-GB')];
+  const english = (region) => rankVoices(voices, 'en', region).map((v) => v.name);
+  assert.deepEqual(english('en-GB'), ['Daniel', 'Samantha', 'Bells']);
+  assert.deepEqual(english('en-US'), ['Samantha', 'Daniel', 'Bells']);
+});
+
 test('better voices come first, robotic ones last', () => {
   assert.deepEqual(
     names([voice('Eddy (Deutsch (Deutschland))'), voice('Anna'), voice('Petra (Premium)')]),

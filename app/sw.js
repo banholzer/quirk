@@ -7,6 +7,7 @@ const FILES = [
   './',
   'manifest.webmanifest',
   'qr.svg',
+  'quirk-qr-en.pdf',
   'quirk-qr.pdf',
   'css/base.css',
   'css/app.css',
@@ -25,6 +26,7 @@ const FILES = [
   'js/sound.js',
   'js/speech.js',
   'js/store.js',
+  'js/texts.js',
   'js/version.js',
 ];
 

@@ -1,4 +1,4 @@
-// Draws the QR code of the app and the card to print. Run it with
+// Draws the QR code of the app and the cards to print. Run it with
 // `npm run qr` after changing the address or the card, and commit the result.
 import { readFile, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
@@ -25,7 +25,25 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size
 await writeFile(app('qr.svg'), svg);
 
 const icon = (await readFile(app('icons/icon.svg'), 'utf8'));
-const card = `<!doctype html><html lang="de"><meta charset="utf-8"><title>Quirk: QR-Code zum Ausdrucken</title><style>
+const CARDS = [
+  {
+    file: 'quirk-qr.pdf',
+    lang: 'de',
+    title: 'Quirk: QR-Code zum Ausdrucken',
+    note: 'Beim Drucken „Originalgröße“ oder 100 % wählen, dann an der Linie ausschneiden.',
+    what: 'Punkte zählen mit dem Handy',
+    small: 'Punktezähler für Qwirkle, inoffiziell.<br>Kostenlos und ohne Anmeldung.',
+  },
+  {
+    file: 'quirk-qr-en.pdf',
+    lang: 'en',
+    title: 'Quirk: QR code to print',
+    note: 'Print at “actual size” or 100 %, then cut along the line.',
+    what: 'Keep score with your phone',
+    small: 'Score keeper for Qwirkle, unofficial.<br>Free, no sign-up.',
+  },
+];
+const card = ({ lang, title, note, what, small }) => `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${title}</title><style>
   @page { size: A4; margin: 0; }
   body { margin: 0; color: #17181c; font: 10pt/1.35 "Noto Sans", sans-serif; }
   .note { position: absolute; top: 12mm; left: 20mm; color: #555; }
@@ -41,17 +59,19 @@ const card = `<!doctype html><html lang="de"><meta charset="utf-8"><title>Quirk:
   .address { font-size: 10pt; font-weight: 700; }
   .small { margin-top: 1.5mm; color: #555; font-size: 7.5pt; }
 </style>
-<p class="note">Beim Drucken „Originalgröße“ oder 100 % wählen, dann an der Linie ausschneiden.</p>
+<p class="note">${note}</p>
 <div class="card">
   <div class="head">${icon}Quirk</div>
-  <p class="what">Punkte zählen mit dem Handy</p>
+  <p class="what">${what}</p>
   ${svg.replace('<svg ', '<svg class="code" ')}
   <p class="address">${ADDRESS.replace(/^https:\/\/|\/$/g, '')}</p>
-  <p class="small">Punktezähler für Qwirkle, inoffiziell.<br>Kostenlos und ohne Anmeldung.</p>
+  <p class="small">${small}</p>
 </div></html>`;
 const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage();
-await page.setContent(card);
-await page.pdf({ path: app('quirk-qr.pdf').pathname, preferCSSPageSize: true, printBackground: true });
+for (const texts of CARDS) {
+  await page.setContent(card(texts));
+  await page.pdf({ path: app(texts.file).pathname, preferCSSPageSize: true, printBackground: true });
+}
 await browser.close();
 console.log(`${ADDRESS} as ${count} x ${count} modules, ${CODE_MM} mm`);

@@ -8,8 +8,9 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
 
 ## Ground rules
 
-- Talk to the user in German. The UI is German; code, comments and commit
-  messages are English.
+- Talk to the user in German. The UI is German and English, all of its texts are
+  in `app/js/texts.js`, always in both. Code, comments and commit messages are
+  English.
 - Asked for by the user: pill-shaped buttons, bright colours like the tiles,
   tally marks plus total, late players can join during round 1.
 - No backend, no third-party requests, no tracking, no framework, no build step.
@@ -24,12 +25,16 @@ on the device. Rules, screens, decisions and milestones are in `docs/plan.md`
     npm ci
     npm test                             # unit and browser tests, system Chrome
     python3 -m http.server -d app 8080   # local preview
-    npm run qr                           # redraw app/qr.svg and app/quirk-qr.pdf
+    npm run qr                           # redraw app/qr.svg and both PDF cards
+    npm run shots                        # retake the README's screenshots
 
 ## Learned the hard way
 
 - **Voices on iOS:** Safari offers only the preinstalled voices, some twice under
   one name. The "super-compact" one sounds dull; only `voiceURI` tells.
+- **The list of voices on iOS** is empty at first and for a while after every
+  change; "voiceschanged" says when it is there. `speech.js` keeps the last good
+  list. Seen on 2026-12-27: the choice of voices vanished after a tap on a voice.
 - **Sound on iOS:** the user heard the motif only in the first round. A kept audio
   context can go silent there while it still says "running", so `sound.js` makes
   a new one per sound. Settings → *Ton-Protokoll* shows the state and clock of

@@ -24,7 +24,7 @@ const seconds = (n) => `${n.toFixed(1)} s`;
 // clock stands still and resume() does nothing (WebKit bug 263627). All sounds
 // here follow a tap, so a new context may always start.
 function context() {
-  const old = ctx && `alt: ${ctx.state}, Uhr ${seconds(ctx.currentTime)} von ${seconds((performance.now() - born) / 1000)}`;
+  const old = ctx && `old: ${ctx.state}, clock ${seconds(ctx.currentTime)} of ${seconds((performance.now() - born) / 1000)}`;
   ctx?.close();
   const ac = new (window.AudioContext || window.webkitAudioContext)();
   ctx = ac;
@@ -32,7 +32,7 @@ function context() {
   if (ac.state !== 'running') ac.resume();
   setTimeout(() => {
     if (ctx !== ac) return; // another sound has followed already
-    log.unshift(`${new Date().toLocaleTimeString('de-DE')} neu: ${ac.state}, Uhr ${seconds(ac.currentTime)} von 0.3 s${old ? `; ${old}` : ''}`);
+    log.unshift(`${new Date().toLocaleTimeString('de-DE')} new: ${ac.state}, clock ${seconds(ac.currentTime)} of 0.3 s${old ? `; ${old}` : ''}`);
     log.length = Math.min(log.length, 12);
   }, 300);
   return ac;

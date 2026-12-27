@@ -1,7 +1,9 @@
 // Test page: finds out which sounds a phone plays, before the app relies on
 // them. The user marks what they heard; the page adds what the browser reports.
 import { audioState, canPlayThroughMute, playMotif, setPlayThroughMute } from '../js/sound.js';
-import { canSpeak, germanVoices, onVoicesChanged, speak } from '../js/speech.js';
+import { canSpeak, onVoicesChanged, speak, voicesFor } from '../js/speech.js';
+
+const germanVoices = () => voicesFor('de');
 
 const RUNS = [
   { id: 'loud', label: '1', todo: 'Stummschaltung am Handy aus, Lautstärke hoch.', through: false },

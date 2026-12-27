@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import jsQR from 'jsqr';
 import { launch, openPage, serve } from './helpers.mjs';
+import { TEXTS } from '../app/js/texts.js';
 
 let server;
 let browser;
@@ -114,7 +115,7 @@ test('every turn sounds, even when the last audio context has gone silent', asyn
   await rows(12);
   await page.waitForTimeout(400);
   await tap('Einstellungen');
-  assert.match(await page.locator('details pre').textContent(), /neu: running/);
+  assert.match(await page.locator('details pre').textContent(), /new: running/);
 });
 
 test('voice and tone can be compared, and the choice is kept', async () => {
@@ -509,4 +510,107 @@ test('a bar at the upper edge keeps the blur of iOS away and covers nothing', as
   await tap('Neues Spiel');
   await tap('Alte Spiele');
   await look('old games');
+});
+
+test('both languages have the same texts', () => {
+  const shape = (texts) => Object.entries(texts).flatMap(([key, value]) =>
+    (typeof value === 'object' ? shape(value).map((inner) => `${key}.${inner}`) : `${key} ${typeof value} ${value.length && typeof value === 'function' ? value.length : ''}`));
+  assert.deepEqual(shape(TEXTS.en), shape(TEXTS.de));
+});
+
+test('an English phone plays in English, and the language can be switched', async () => {
+  const { page, problems } = await openPage(browser, `${server.url}/`, { locale: 'en-GB' });
+  await page.addInitScript(() => {
+    navigator.standalone = false; // shows the install hint
+    window.said = [];
+    speechSynthesis.speak = (u) => window.said.push(`${u.lang}: ${u.text}`);
+  });
+  await page.reload();
+  const tap = (name) => page.getByRole('button', { name, exact: true }).click();
+
+  // Every German text that would look different in English.
+  const flat = (texts) => Object.values(texts).flatMap((value) => (typeof value === 'object' ? flat(value) : typeof value === 'string' ? [value] : []));
+  const english = new Set(flat(TEXTS.en));
+  const german = flat(TEXTS.de).filter((text) => !english.has(text) && !text.startsWith('<'));
+  const look = async (where) => {
+    const seen = await page.evaluate(() => [...document.querySelectorAll('body *')].flatMap((el) =>
+      [el.getAttribute('aria-label'), el.placeholder, ...[...el.childNodes].filter((node) => node.nodeType === 3).map((node) => node.data)])
+      .filter(Boolean).map((text) => text.trim()));
+    assert.deepEqual(seen.filter((text) => german.includes(text) || /[äöüß]|Punkte|Runde|ist dran|tippe/i.test(text)), [], where);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320, where);
+  };
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  await look('start page with the install hint');
+  await tap('Close hint');
+  for (const name of ['Anna', 'Ben']) { await page.getByLabel('Name').fill(name); await tap('Add'); }
+  await look('names');
+  await tap('Next');
+  await look('starter');
+  await tap('Anna');
+  await look('game');
+  await page.waitForFunction(() => window.said.length === 1);
+  await page.locator('[data-points="4"]').click();
+  await tap('Done');
+  await page.waitForFunction(() => window.said.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.said), ['en-GB: Anna, you start', 'en-GB: Ben, your turn']);
+  await tap('0 points');
+  await page.locator('.player').first().click();
+  await look('player');
+  await tap('Round 1: 4 points');
+  await look('changing a turn');
+  await tap('Cancel');
+  await tap('End game and count final points');
+  await look('end');
+  await tap('Ben played the last tile');
+  await page.getByRole('heading', { name: 'Ben wins!' }).waitFor();
+  await look('result');
+  await tap('New game');
+  await tap('Past games');
+  await look('past games');
+  await tap('Back');
+
+  await tap('Settings');
+  await page.locator('details, h3').first().waitFor();
+  await tap('Show and print the QR code');
+  assert.equal(await page.getByRole('link', { name: 'PDF to print' }).getAttribute('href'), 'quirk-qr-en.pdf');
+  await look('QR code');
+  await tap('Close');
+  await tap('Settings');
+  await tap('Deutsch');
+  await page.getByRole('heading', { name: 'Einstellungen' }).waitFor();
+  await page.reload();
+  await page.getByRole('heading', { name: 'Wer spielt mit?' }).waitFor(); // it is kept
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'de');
+  assert.deepEqual(problems, []);
+});
+
+// iOS loads the voices in the background: the list is empty at first and again
+// whenever it changes, until "voiceschanged" comes.
+test('the choice of voices stays while the phone reloads its list', async () => {
+  const { page, tap } = await open('Anna', 'Ben');
+  await page.addInitScript(() => {
+    window.said = [];
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    const voice = (name, lang) => ({ name, lang, localService: true, voiceURI: `com.apple.voice.compact.${lang}.${name}` });
+    const all = [voice('Anna', 'de-DE'), voice('Petra', 'de-DE'), voice('Samantha', 'en-US'), voice('Daniel', 'en-GB')];
+    let list = [];
+    speechSynthesis.getVoices = () => list;
+    speechSynthesis.speak = (u) => { window.said.push(u.voice?.name); list = []; }; // speaking resets it
+    window.voicesArrive = () => { list = all; speechSynthesis.dispatchEvent(new Event('voiceschanged')); };
+  });
+  await page.reload();
+  const choice = () => page.locator('#sheet [data-do="voice"]').evaluateAll((els) =>
+    els.map((el) => `${el.textContent}${el.getAttribute('aria-pressed') === 'true' ? ' *' : ''}`));
+  await tap('Einstellungen');
+  assert.deepEqual(await choice(), []);
+  await page.evaluate(() => window.voicesArrive());
+  assert.deepEqual(await choice(), ['Anna *', 'Petra']); // without another tap
+  await tap('Petra');
+  assert.deepEqual(await choice(), ['Anna', 'Petra *']);
+  await tap('Heller');
+  assert.deepEqual(await choice(), ['Anna', 'Petra *']);
+  assert.deepEqual(await page.evaluate(() => window.said), ['Petra', 'Petra']);
+  await tap('English');
+  assert.deepEqual((await choice()).sort(), ['Daniel · GB', 'Samantha · US *']);
 });

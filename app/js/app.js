@@ -9,8 +9,9 @@ import { install, installWay, onInstallChange } from './install.js';
 import { startOffline, updateWhenIdle } from './offline.js';
 import { startReordering } from './reorder.js';
 import { playFanfare, playKey, playMotif, setPlayThroughMute, soundLog } from './sound.js';
-import { germanVoices, isDull, speak, stopSpeaking } from './speech.js';
+import { isDull, onVoicesChanged, speak, stopSpeaking, voicesFor } from './speech.js';
 import { load, save } from './store.js';
+import { LANGUAGES, TEXTS, phoneLanguage, regionOf } from './texts.js';
 import { VERSION } from './version.js';
 
 const app = document.getElementById('app');
@@ -26,32 +27,30 @@ const view = {
   drawn: 0,        // tally marks of the current turn that are drawn already
 };
 
+const language = () => (state.language in TEXTS ? state.language : phoneLanguage());
+let t = TEXTS[language()];
+
 const escape = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
-const names = (players) => players.map((player) => player.name).join(' und ');
 const spoken = (player) => player.say || player.name;
 const colorOf = (player) => `--accent:var(--${TILES[player.tile].color})`;
 
 /* Sound */
 
-const SOUND_MODES = [
-  { id: 'speech', label: 'Ton und Ansage' },
-  { id: 'sound', label: 'Nur Ton' },
-  { id: 'off', label: 'Kein Ton' },
-];
-const soundMode = () => SOUND_MODES.find((mode) => mode.id === state.sound) ?? SOUND_MODES[0];
+const SOUND_MODES = ['speech', 'sound', 'off'];
 
 const TONES = [
-  { id: 'normal', label: 'Normal', pitch: 1, rate: 1 },
-  { id: 'bright', label: 'Heller', pitch: 1.2, rate: 1 },
-  { id: 'lively', label: 'Munter', pitch: 1.3, rate: 1.12 },
+  { id: 'normal', pitch: 1, rate: 1 },
+  { id: 'bright', pitch: 1.2, rate: 1 },
+  { id: 'lively', pitch: 1.3, rate: 1.12 },
 ];
 const tone = () => TONES.find((item) => item.id === state.tone) ?? TONES[0];
+const voicesHere = () => voicesFor(language(), regionOf(language()));
 const chosenVoice = () => {
-  const voices = germanVoices();
+  const voices = voicesHere();
   return voices.find((voice) => voice.voiceURI === state.voice) ?? voices[0];
 };
-const speakNow = (text) => speak(text, { voice: chosenVoice(), pitch: tone().pitch, rate: tone().rate });
+const speakNow = (text) => speak(text, { language: regionOf(language()), voice: chosenVoice(), pitch: tone().pitch, rate: tone().rate });
 
 let speechTimer;
 function announce(play, text) {
@@ -63,7 +62,7 @@ function announce(play, text) {
 }
 const announceNext = () => {
   const player = currentPlayer(state.game);
-  announce(() => playMotif(player.tile), `${spoken(player)} ist dran`);
+  announce(() => playMotif(player.tile), t.sayIsUp(spoken(player)));
 };
 
 /* Screens */
@@ -74,38 +73,38 @@ function setupScreen() {
   return `
     <main class="page">
       <header class="brand"><img src="icons/icon.svg" alt=""><h1>Quirk</h1>
-        <button class="round" data-do="share" aria-label="App teilen">${ICONS.share}</button>
-        <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button></header>
-      <h2>Wer spielt mit?</h2>
-      <p class="muted">Der Reihe nach, im Uhrzeigersinn.${state.seats.length > 1 ? ' Zum Umsetzen am Griff ziehen.' : ''}</p>
+        <button class="round" data-do="share" aria-label="${t.shareApp}">${ICONS.share}</button>
+        <button class="round" data-do="settings" aria-label="${t.settings}">${ICONS.settings}</button></header>
+      <h2>${t.whoPlays}</h2>
+      <p class="muted">${t.seating}${state.seats.length > 1 ? ` ${t.reorder}` : ''}</p>
       <ol class="seats">${state.seats.map((person, i) => `
-        <li>${state.seats.length > 1 ? `<button class="grip" data-do="seat-up" data-index="${i}" aria-label="${escape(person.name)} ${i ? 'einen Platz nach oben' : 'ans Ende'}">${ICONS.grip}</button>` : ''}${stone(i)}<span class="name">${escape(person.name)}</span>
-          <button class="round" data-do="unseat" data-index="${i}" aria-label="${escape(person.name)} entfernen">×</button></li>`).join('')}
+        <li>${state.seats.length > 1 ? `<button class="grip" data-do="seat-up" data-index="${i}" aria-label="${escape(i ? t.moveUp(person.name) : t.moveLast(person.name))}">${ICONS.grip}</button>` : ''}${stone(i)}<span class="name">${escape(person.name)}</span>
+          <button class="round" data-do="unseat" data-index="${i}" aria-label="${escape(t.unseat(person.name))}">×</button></li>`).join('')}
       </ol>
-      ${full ? '<p class="muted">Mehr als sechs geht nicht.</p>' : nameForm('seat')}
+      ${full ? `<p class="muted">${t.full}</p>` : nameForm('seat')}
       ${!full && open.length ? `<div class="pills">${open.map((person) => `<button class="pill" data-do="seat-known" data-name="${escape(person.name)}">${escape(person.name)}</button>`).join('')}</div>` : ''}
-      <button class="pill primary wide" data-do="to-starter" ${state.seats.length < MIN_PLAYERS ? 'disabled' : ''}>Weiter</button>
+      <button class="pill primary wide" data-do="to-starter" ${state.seats.length < MIN_PLAYERS ? 'disabled' : ''}>${t.next}</button>
       <footer>
-        ${state.history.length ? '<button class="link" data-do="to-history">Alte Spiele</button> · ' : ''}<a href="https://www.patrick-banholzer.de/impressum/">Impressum</a> · <a href="https://github.com/banholzer/quirk">Quelltext</a>
-        <p class="muted">Punktezähler für Qwirkle, inoffiziell. Alle Daten bleiben auf diesem Gerät. Version ${VERSION}.</p>
+        ${state.history.length ? `<button class="link" data-do="to-history">${t.oldGames}</button> · ` : ''}<a href="${t.imprintLink}">${t.imprint}</a> · <a href="https://github.com/banholzer/quirk">${t.source}</a>
+        <p class="muted">${t.about(VERSION)}</p>
       </footer>
     </main>`;
 }
 
 const nameForm = (kind) => `
   <form class="name-form" data-form="${kind}">
-    <input name="name" aria-label="Name" placeholder="Name" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done">
-    <button class="pill">Dazu</button>
+    <input name="name" aria-label="${t.name}" placeholder="${t.name}" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done">
+    <button class="pill">${t.add}</button>
   </form>`;
 
 const starterScreen = () => `
   <main class="page">
-    <h2 class="big">Wer fängt an?</h2>
-    <p class="muted">Wer die meisten passenden Steine auf der Hand hat. Bei Gleichstand der Jüngste.</p>
+    <h2 class="big">${t.whoStarts}</h2>
+    <p class="muted">${t.starterRule}</p>
     <div class="starters">${state.seats.map((person, i) => `
       <button class="pill starter" style="--accent:var(--${TILES[i].color})" data-do="start" data-index="${i}">${stone(i)}${escape(person.name)}</button>`).join('')}
     </div>
-    <button class="pill wide" data-do="to-setup">Reihenfolge oder Namen ändern</button>
+    <button class="pill wide" data-do="to-setup">${t.changeNames}</button>
   </main>`;
 
 function gameScreen() {
@@ -115,13 +114,13 @@ function gameScreen() {
   const roomy = game.players.length <= 3 && sum(game.turns.map(turnPoints)) <= 240;
   return `
     <header class="bar">
-      <h1>Runde ${round(game)}</h1>
-      <button class="pill finish" data-do="ask-end">${ICONS.flag}<span>Spiel beenden und Endpunkte zählen</span></button>
-      <button class="round" data-do="settings" aria-label="Einstellungen">${ICONS.settings}</button>
+      <h1>${t.round(round(game))}</h1>
+      <button class="pill finish" data-do="ask-end">${ICONS.flag}<span>${t.finish}</span></button>
+      <button class="round" data-do="settings" aria-label="${t.settings}">${ICONS.settings}</button>
     </header>
     <main class="players ${roomy ? 'roomy' : ''}">
       ${game.players.map((player) => playerRow(player, player === active)).join('')}
-      ${canJoin(game) ? '<button class="pill join" data-do="ask-join">+ Mitspieler</button>' : ''}
+      ${canJoin(game) ? `<button class="pill join" data-do="ask-join">${t.addPlayer}</button>` : ''}
     </main>
     ${entryPanel()}`;
 }
@@ -130,7 +129,7 @@ function playerRow(player, active) {
   const points = total(state.game, player.tile);
   return `
     <button class="player ${active ? 'active' : ''}" style="${colorOf(player)}" data-do="show-player" data-tile="${player.tile}"
-      aria-label="${escape(player.name)}, ${points} Punkte${active ? ', ist dran' : ''}">
+      aria-label="${escape(t.playerState(player.name, points, active))}">
       ${stone(player.tile)}
       <span class="who"><span class="name">${escape(player.name)}</span>${tally(points)}</span>
       <span class="total">${points}</span>
@@ -160,23 +159,23 @@ function entryPanel() {
   const marks = tally(points, view.drawn);
   view.drawn = points;
   return `
-    <section class="panel" style="${colorOf(player)}" aria-label="Punkte eingeben">
+    <section class="panel" style="${colorOf(player)}" aria-label="${t.enterPoints}">
       <header>
-        <h2>${editing ? `${escape(player.name)}: Zug ändern` : `${escape(player.name)} ist dran`}</h2>
-        <button class="pill side" data-do="${editing ? 'edit-back' : 'undo'}" ${rows.length || (!editing && state.game.turns.length) ? '' : 'disabled'}>${ICONS.undo}Rückgängig</button>
+        <h2>${escape(editing ? t.editing(player.name) : t.isUp(player.name))}</h2>
+        <button class="pill side" data-do="${editing ? 'edit-back' : 'undo'}" ${rows.length || (!editing && state.game.turns.length) ? '' : 'disabled'}>${ICONS.undo}${t.undo}</button>
       </header>
       <div class="entry">
         ${points ? `${marks}<span class="formula">${rows.length > 1 ? rows.join(' + ') : ''}</span>` : `
-          <span class="hint">Jede Reihe antippen</span>
-          ${editing ? '<button class="pill side" data-do="edit-cancel">Abbrechen</button>' : '<button class="pill side" data-do="book">0 Punkte</button>'}`}
+          <span class="hint">${t.tapRows}</span>
+          ${editing ? `<button class="pill side" data-do="edit-cancel">${t.cancel}</button>` : `<button class="pill side" data-do="book">${t.noPoints}</button>`}`}
         ${points || editing ? `<output>${points}</output>` : ''}
       </div>
       <div class="keys">
         ${ROWS.map((n) => pointKey(n)).join('')}
         ${pointKey(QWIRKLE, `<span class="six">${TILES.map((_, i) => shape(i)).join('')}</span>Qwirkle ${QWIRKLE}`, 'qwirkle')}
         ${editing
-          ? '<button class="pill done" data-do="edit-save">Ändern</button>'
-          : `<button class="pill done" data-do="book" ${rows.length ? '' : 'disabled'}>Fertig</button>`}
+          ? `<button class="pill done" data-do="edit-save">${t.saveTurn}</button>`
+          : `<button class="pill done" data-do="book" ${rows.length ? '' : 'disabled'}>${t.done}</button>`}
       </div>
     </section>`;
 }
@@ -188,17 +187,17 @@ const ranking = (game) => standings(game).map(({ player, total: points, rank }) 
     <span class="total">${points}</span>
   </li>`).join('');
 
-const winText = (game) => `${names(winners(game))} ${winners(game).length > 1 ? 'gewinnen' : 'gewinnt'}`;
+const winText = (game) => t.wins(winners(game).map((player) => player.name));
 
 const resultScreen = () => `
   <main class="page result">
     ${confetti()}
     <h2 class="big">${escape(winText(state.game))}!</h2>
     <ol class="ranking">${ranking(state.game)}</ol>
-    <button class="pill primary wide" data-do="rematch">Revanche</button>
+    <button class="pill primary wide" data-do="rematch">${t.rematch}</button>
     <div class="pills">
-      <button class="pill" data-do="new-game">Neues Spiel</button>
-      <button class="pill" data-do="undo">Zurück ins Spiel</button>
+      <button class="pill" data-do="new-game">${t.newGame}</button>
+      <button class="pill" data-do="undo">${t.reopen}</button>
     </div>
   </main>`;
 
@@ -207,52 +206,42 @@ const confetti = () => `<div class="confetti" aria-hidden="true">${Array.from({ 
 
 const historyScreen = () => `
   <main class="page">
-    <h2 class="big">Alte Spiele</h2>
+    <h2 class="big">${t.oldGames}</h2>
     ${state.history.map((game, i) => `
       <article class="past">
-        <h3>${new Date(game.end.at).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+        <h3>${new Date(game.end.at).toLocaleDateString(regionOf(language()), { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
         <ol class="ranking">${ranking(game)}</ol>
-        <button class="link" data-do="forget" data-index="${i}">Löschen</button>
-      </article>`).join('') || '<p class="muted">Noch keine.</p>'}
-    <button class="pill wide" data-do="to-setup">Zurück</button>
+        <button class="link" data-do="forget" data-index="${i}">${t.remove}</button>
+      </article>`).join('') || `<p class="muted">${t.none}</p>`}
+    <button class="pill wide" data-do="to-setup">${t.back}</button>
   </main>`;
 
 /* Floating hint on the start page, as long as the app is not installed */
 
 const INSTALL_AGAIN = 14 * 24 * 60 * 60 * 1000;
 
-const INSTALL_HOW = {
-  button: '<button class="pill primary wide" data-do="install">Installieren</button>',
-  safari: `<p>Tippe nacheinander auf:</p>
-    <ol class="steps">
-      <li><span class="step">${ICONS.lines}</span>drei Striche in der Adressleiste</li>
-      <li><span class="step">${ICONS.share}</span>Teilen</li>
-      <li><span class="step">${ICONS.more}</span>Mehr anzeigen</li>
-      <li><span class="step">${ICONS.plus}</span>Zum Home-Bildschirm</li>
-    </ol>`,
-  ios: `<p>Tippe auf <strong class="with-icon">Teilen ${ICONS.share}</strong> und dann auf <strong>Zum Home-Bildschirm</strong>.</p>
-    <p class="muted">Kein Teilen zu sehen? Dann steckt es im Menü der Adressleiste.</p>`,
-  menu: '<p>Öffne das Menü des Browsers und tippe auf <strong>App installieren</strong> oder <strong>Zum Startbildschirm hinzufügen</strong>.</p>',
-};
-
 function renderInstallHint() {
   const way = view.screen === 'setup' && Date.now() >= state.installLater ? installWay() : null;
   document.body.classList.toggle('hinting', Boolean(way));
-  if (way === installHint.dataset.way) return; // leave it alone, or it slides in again
+  const shown = way && `${way} ${language()}`;
+  if (shown === (installHint.dataset.shown ?? null)) return; // leave it alone, or it slides in again
   installHint.hidden = !way;
-  if (!way) { delete installHint.dataset.way; return; }
-  installHint.dataset.way = way;
+  if (!way) { delete installHint.dataset.shown; return; }
+  installHint.dataset.shown = shown;
+  installHint.setAttribute('aria-label', t.installApp);
   installHint.innerHTML = `
     <img src="icons/icon.svg" alt="">
-    <div><h2>Quirk als App installieren</h2><p class="muted">Eigenes Symbol, keine Browserleiste.</p></div>
-    <button class="round" data-do="install-later" aria-label="Hinweis schließen">×</button>
-    <div class="how">${INSTALL_HOW[way]}</div>`;
+    <div><h2>${t.installTitle}</h2><p class="muted">${t.installWhy}</p></div>
+    <button class="round" data-do="install-later" aria-label="${t.installLater}">×</button>
+    <div class="how">${t.installHow[way]}</div>`;
 }
 
 const isIdle = () => !state.game && !state.seats.length && !app.querySelector('input')?.value && !sheet.open;
 
 function render() {
   save(state);
+  t = TEXTS[language()];
+  document.documentElement.lang = language();
   const { screen } = view;
   keepAwake(screen === 'game' && !state.game.end);
   updateWhenIdle();
@@ -273,7 +262,7 @@ function render() {
 /* Sheets */
 
 function openSheet(html) {
-  sheet.innerHTML = `${html}<button class="link" data-do="close">Schließen</button>`;
+  sheet.innerHTML = `${html}<button class="link" data-do="close">${t.close}</button>`;
   // Focus the sheet, not its first field, or phones open the keyboard at once.
   sheet.tabIndex = -1;
   if (!sheet.open) sheet.showModal();
@@ -283,26 +272,28 @@ function openSheet(html) {
 function endSheet() {
   const player = lastTilePlayer(state.game, state.rows);
   openSheet(`
-    <h2>Spiel zu Ende?</h2>
+    <h2>${t.isOver}</h2>
     ${player ? `
-      <p>Wer den letzten Stein legt, bekommt 6 Punkte dazu.</p>
-      <button class="pill primary wide" style="${colorOf(player)}" data-do="end" data-bonus="1">${escape(player.name)} hat den letzten Stein gelegt</button>
-      <button class="pill wide" data-do="end">Ohne Bonus beenden</button>` : '<p>Es sind noch keine Punkte notiert.</p>'}
-    <button class="pill wide" data-do="discard">Spiel verwerfen</button>`);
+      <p>${t.bonusRule}</p>
+      <button class="pill primary wide" style="${colorOf(player)}" data-do="end" data-bonus="1">${escape(t.playedLast(player.name))}</button>
+      <button class="pill wide" data-do="end">${t.noBonus}</button>` : `<p>${t.nothingYet}</p>`}
+    <button class="pill wide" data-do="discard">${t.discard}</button>`);
 }
 
 function settingsSheet() {
   openSheet(`
-    <h2>Einstellungen</h2>
-    <h3>Ton</h3>
-    ${SOUND_MODES.map((mode) => `<button class="pill wide" data-do="sound" data-mode="${mode.id}" aria-pressed="${mode === soundMode()}">${mode.label}</button>`).join('')}
-    <p class="muted">Nichts zu hören? Schalte die Stummschaltung aus und dreh die Medienlautstärke hoch. Die Ansage unterbricht auf dem iPhone Musik aus anderen Apps, der Ton allein nicht.</p>
-    ${state.sound === 'speech' ? voiceOptions() : ''}
-    ${installWay() ? `<h3>App installieren</h3><div class="how">${INSTALL_HOW[installWay()]}</div>` : ''}
-    <h3>App weitergeben</h3>
-    <button class="pill primary wide" data-do="share">${ICONS.share}&nbsp;Teilen</button>
-    <button class="pill wide" data-do="qr">QR-Code zeigen und drucken</button>
-    ${soundLog() ? `<details><summary>Ton-Protokoll</summary><pre>${escape(soundLog())}</pre></details>` : ''}`);
+    <h2>${t.settings}</h2>
+    <h3>Sprache · Language</h3>
+    <div class="pills">${LANGUAGES.map(({ id, label }) => `<button class="pill" data-do="language" data-id="${id}" lang="${id}" aria-pressed="${id === language()}">${label}</button>`).join('')}</div>
+    <h3>${t.sound}</h3>
+    ${SOUND_MODES.map((mode) => `<button class="pill wide" data-do="sound" data-mode="${mode}" aria-pressed="${mode === state.sound}">${t.soundModes[mode]}</button>`).join('')}
+    <p class="muted">${t.soundHelp}</p>
+    ${state.sound === 'speech' ? `<div id="voices">${voiceOptions()}</div>` : ''}
+    ${installWay() ? `<h3>${t.installApp}</h3><div class="how">${t.installHow[installWay()]}</div>` : ''}
+    <h3>${t.passOn}</h3>
+    <button class="pill primary wide" data-do="share">${ICONS.share}&nbsp;${t.share}</button>
+    <button class="pill wide" data-do="qr">${t.showCode}</button>
+    ${soundLog() ? `<details><summary>${t.soundLog}</summary><pre>${escape(soundLog())}</pre></details>` : ''}`);
 }
 
 // Always the public address, wherever this copy happens to run.
@@ -313,30 +304,31 @@ const ADDRESS = 'https://quirk.patrick-banholzer.de/';
 async function shareApp() {
   try {
     if (navigator.share) {
-      await navigator.share({ title: 'Quirk', text: 'Quirk zählt die Punkte beim Qwirkle:', url: ADDRESS });
+      await navigator.share({ title: 'Quirk', text: t.shareText, url: ADDRESS });
       return;
     }
     await navigator.clipboard.writeText(ADDRESS);
     sheet.close(); // it would cover the message
-    say('Link kopiert');
+    say(t.copied);
   } catch (error) {
     if (error.name !== 'AbortError') qrSheet(); // AbortError: the user changed their mind
   }
 }
 
-const CARD = 'quirk-qr.pdf';
 let cardFile = null;
 
 function qrSheet() {
   openSheet(`
-    <h2>Quirk weitergeben</h2>
-    <img class="qr" src="qr.svg" alt="QR-Code zu quirk.patrick-banholzer.de">
+    <h2>${t.codeTitle}</h2>
+    <img class="qr" src="qr.svg" alt="${t.codeAlt}">
     <p class="address">quirk.patrick-banholzer.de</p>
-    <a class="pill primary wide" href="${CARD}" target="_blank" data-do="card">PDF zum Ausdrucken</a>
-    <p class="muted">Der Code ist darauf 5 × 5 cm groß. Ausgeschnitten passt die Karte in die Spielanleitung.</p>`);
+    <a class="pill primary wide" href="${t.card}" target="_blank" data-do="card">${t.printCard}</a>
+    <p class="muted">${t.cardHelp}</p>`);
   // The share sheet opens only right after a tap, so the file must be ready.
-  fetch(CARD).then((response) => response.blob()).then((blob) => {
-    cardFile = new File([blob], CARD, { type: 'application/pdf' });
+  const { card } = t;
+  cardFile = null;
+  fetch(card).then((response) => response.blob()).then((blob) => {
+    cardFile = new File([blob], card, { type: 'application/pdf' });
   }).catch(() => { cardFile = null; });
 }
 
@@ -353,14 +345,18 @@ const samplePlayer = () =>
   (state.game && !state.game.end ? currentPlayer(state.game) : { tile: 0, ...(state.seats[0] ?? { name: 'Ben' }) });
 
 function voiceOptions() {
-  const voices = germanVoices();
+  const all = voicesHere();
+  // English comes with dozens of voices, from many countries.
+  const voices = all.slice(0, 8);
+  const countries = new Set(voices.map((voice) => voice.lang.slice(-2))).size;
+  const label = (voice) => `${voice.name}${isDull(voice) ? ` (${t.dullVoice})` : ''}${countries > 1 ? ` · ${voice.lang.slice(-2)}` : ''}`;
   const option = (action, id, label, on) =>
     `<button class="pill" data-do="${action}" data-id="${escape(id)}" aria-pressed="${on}">${escape(label)}</button>`;
   return `
-    <h3>Klang der Ansage</h3>
-    <div class="pills">${TONES.map((item) => option('tone', item.id, item.label, item === tone())).join('')}</div>
-    ${voices.length > 1 ? `<h3>Stimme</h3>
-      <div class="pills">${voices.map((voice) => option('voice', voice.voiceURI, `${voice.name}${isDull(voice) ? ' (einfach)' : ''}`, voice === chosenVoice())).join('')}</div>` : ''}`;
+    <h3>${t.toneOfVoice}</h3>
+    <div class="pills">${TONES.map((item) => option('tone', item.id, t.tones[item.id], item === tone())).join('')}</div>
+    ${voices.length > 1 ? `<h3>${t.voice}</h3>
+      <div class="pills">${voices.map((voice) => option('voice', voice.voiceURI, label(voice), voice.voiceURI === chosenVoice().voiceURI)).join('')}</div>` : ''}`;
 }
 
 function tryVoice(changes) {
@@ -370,13 +366,13 @@ function tryVoice(changes) {
   settingsSheet();
   sheet.scrollTop = scrollTop;
   clearTimeout(speechTimer);
-  speakNow(`${spoken(samplePlayer())} ist dran`);
+  speakNow(t.sayIsUp(spoken(samplePlayer())));
 }
 
 function joinSheet() {
   const open = state.people.filter((person) => !hasName(state.game.players, person.name));
   openSheet(`
-    <h2>Wer kommt dazu?</h2>
+    <h2>${t.whoJoins}</h2>
     ${nameForm('join')}
     <div class="pills">${open.map((person) => `<button class="pill" data-do="join-known" data-name="${escape(person.name)}">${escape(person.name)}</button>`).join('')}</div>`);
   sheet.querySelector('input').focus();
@@ -389,14 +385,14 @@ function playerSheet(tile) {
   openSheet(`
     <h2 class="with-stone">${stone(tile)}${escape(player.name)}</h2>
     <form class="fields" data-form="player" data-tile="${tile}">
-      <label>Name <input name="name" value="${escape(player.name)}" maxlength="20" autocomplete="off"></label>
-      <label>Ansage, falls der Name falsch klingt <input name="say" value="${escape(player.say ?? '')}" placeholder="${escape(player.name)}" maxlength="30" autocomplete="off"></label>
-      <div class="pills"><button class="pill primary" style="${colorOf(player)}">Speichern</button>
-        <button class="pill" type="button" data-do="listen">Anhören</button></div>
+      <label>${t.name} <input name="name" value="${escape(player.name)}" maxlength="20" autocomplete="off"></label>
+      <label>${t.sayAs} <input name="say" value="${escape(player.say ?? '')}" placeholder="${escape(player.name)}" maxlength="30" autocomplete="off"></label>
+      <div class="pills"><button class="pill primary" style="${colorOf(player)}">${t.save}</button>
+        <button class="pill" type="button" data-do="listen">${t.listen}</button></div>
     </form>
-    <h3>Züge</h3>
-    ${turns.length ? `<p class="muted">Zum Ändern antippen.</p>
-      <div class="pills">${turns.map(({ turn, index }, i) => `<button class="pill" data-do="edit" data-index="${index}" aria-label="Runde ${i + 1}: ${turnPoints(turn)} Punkte"><span class="muted">${i + 1}.</span>&nbsp;${turnPoints(turn)}</button>`).join('')}</div>` : '<p class="muted">Noch keine.</p>'}`);
+    <h3>${t.turns}</h3>
+    ${turns.length ? `<p class="muted">${t.tapToEdit}</p>
+      <div class="pills">${turns.map(({ turn, index }, i) => `<button class="pill" data-do="edit" data-index="${index}" aria-label="${t.turnOf(i + 1, turnPoints(turn))}"><span class="muted">${i + 1}.</span>&nbsp;${turnPoints(turn)}</button>`).join('')}</div>` : `<p class="muted">${t.none}</p>`}`);
 }
 
 /* Actions */
@@ -415,14 +411,14 @@ function remember(person) {
 
 function addSeat(person) {
   if (!person.name) return;
-  if (hasName(state.seats, person.name)) { say(`${person.name} ist schon dabei`); return; }
+  if (hasName(state.seats, person.name)) { say(t.isSeated(person.name)); return; }
   state.seats.push(person);
   render();
 }
 
 function addPlayer(person) {
   if (!person.name) return;
-  if (hasName(state.game.players, person.name)) { say(`${person.name} spielt schon mit`); return; }
+  if (hasName(state.game.players, person.name)) { say(t.isPlaying(person.name)); return; }
   const before = currentPlayer(state.game).tile;
   state.game = join(state.game, person);
   remember(person);
@@ -466,7 +462,7 @@ const actions = {
     Object.assign(view, { screen: 'game', editing: null, drawn: 0 });
     render();
     const first = currentPlayer(state.game);
-    announce(() => playMotif(first.tile), `${spoken(first)} fängt an`);
+    announce(() => playMotif(first.tile), t.sayStarts(spoken(first)));
   },
 
   row: ({ points }) => {
@@ -512,10 +508,15 @@ const actions = {
   },
   listen: (_, button) => {
     const { name, say: pronounced } = button.form.elements;
-    speakNow(`${pronounced.value.trim() || name.value.trim()} ist dran`);
+    speakNow(t.sayIsUp(pronounced.value.trim() || name.value.trim()));
   },
 
   settings: settingsSheet,
+  language: ({ id }) => {
+    state.language = id;
+    render();
+    settingsSheet();
+  },
   install: async () => {
     const agreed = install(); // must start inside the tap
     sheet.close();
@@ -530,7 +531,7 @@ const actions = {
     state.sound = mode;
     save(state);
     settingsSheet();
-    announce(() => playMotif(samplePlayer().tile), `${spoken(samplePlayer())} ist dran`);
+    announce(() => playMotif(samplePlayer().tile), t.sayIsUp(spoken(samplePlayer())));
   },
   tone: ({ id }) => tryVoice({ tone: id }),
   voice: ({ id }) => tryVoice({ voice: id }),
@@ -548,7 +549,7 @@ const actions = {
   discard: (_, button) => {
     if (!button.dataset.sure) {
       button.dataset.sure = '1';
-      button.textContent = 'Wirklich verwerfen? Alle Punkte sind weg';
+      button.textContent = t.discardSure;
       return;
     }
     sheet.close();
@@ -587,7 +588,7 @@ document.addEventListener('submit', (event) => {
     const tile = Number(form.dataset.tile);
     const name = form.elements.name.value.trim();
     const others = state.game.players.filter((player) => player.tile !== tile);
-    if (!name || hasName(others, name)) { say(name ? `${name} spielt schon mit` : 'Der Name fehlt'); return; }
+    if (!name || hasName(others, name)) { say(name ? t.isPlaying(name) : t.nameMissing); return; }
     const person = { name, say: form.elements.say.value.trim() };
     state.game = editPlayer(state.game, tile, person);
     remember(person);
@@ -600,6 +601,11 @@ setPlayThroughMute(false);
 view.drawn = sum(state.rows);
 render();
 onInstallChange(renderInstallHint);
+voicesHere(); // asks the phone to load its voices
+onVoicesChanged(() => {
+  const box = document.getElementById('voices');
+  if (box) box.innerHTML = voiceOptions();
+});
 startReordering(app, {
   // Colour and shape belong to the place, not to the person.
   restack: (list) => [...list.children].forEach((row, i) => { row.querySelector('.stone').outerHTML = stone(i); }),

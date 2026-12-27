@@ -94,6 +94,14 @@ stimmen überein.
 - Kurze Animation bei Strichen, größere beim Qwirkle. Aus, wenn das System
   „Bewegung reduzieren“ meldet.
 
+## Deutsch und Englisch
+
+- Die App startet in der Sprache des Handys: Deutsch auf deutschen, sonst Englisch.
+  Umstellen geht in den Einstellungen, auch mitten im Spiel.
+- Mit der Sprache wechseln auch Ansage, Stimmen, Datum, Impressum und QR-Karte.
+- Ein Unterschied in den Regeln: Bei Gleichstand am Anfang beginnt laut deutscher
+  Anleitung der Jüngste, laut englischer (MindWare) der Älteste.
+
 ## Ton und Sprache
 
 **Empfehlung: die eingebaute Sprachausgabe des Handys (Web Speech API).**

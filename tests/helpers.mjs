@@ -40,8 +40,8 @@ export const launch = () => chromium.launch({ channel: 'chrome' });
 
 // An iPhone-sized page that records script errors, failed requests and every
 // request that leaves the test server.
-export async function openPage(browser, url) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, deviceScaleFactor: 2 });
+export async function openPage(browser, url, { locale = 'de-DE' } = {}) {
+  const context = await browser.newContext({ locale, viewport: { width: 390, height: 760 }, hasTouch: true, deviceScaleFactor: 2 });
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
   const problems = [];
